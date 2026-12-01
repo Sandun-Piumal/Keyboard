@@ -14,7 +14,7 @@ android {
         applicationId = "com.sinkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
+        versionCode = 261201
         versionName = "1.0.0"
     }
 
