@@ -8,13 +8,13 @@ val hasKeystore = System.getenv("KEYSTORE_PATH") != null
 
 android {
     namespace = "com.sinkeyboard"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sinkeyboard"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 261201
+        targetSdk = 36
+        versionCode = 261202
         versionName = "1.0.0"
     }
 
@@ -35,6 +35,10 @@ android {
         }
         release {
             isMinifyEnabled = true
+            // Native debug symbols -> fixes Play Console "no debug symbols" warning
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (hasKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
