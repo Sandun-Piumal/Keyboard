@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -335,7 +337,7 @@ fun OnboardingScreen(
     val isLastSlide = setupOnly || pagerState.currentPage == slides.lastIndex
     // Next sits where it always did (168dp area); the setup page needs a taller
     // area and extra bottom room so its buttons clear the wave.
-    val actionHeight by animateDpAsState(if (isLastSlide) 280.dp else 168.dp, label = "actionHeight")
+    val actionHeight by animateDpAsState(if (isLastSlide) 340.dp else 168.dp, label = "actionHeight")
     val bottomGap by animateDpAsState(if (isLastSlide) 72.dp else 40.dp, label = "bottomGap")
     val colors = obColors()
     var showProfileSetup by remember { mutableStateOf(false) }
@@ -397,6 +399,7 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(actionHeight)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp)
             ) {
                 if (isLastSlide) {
