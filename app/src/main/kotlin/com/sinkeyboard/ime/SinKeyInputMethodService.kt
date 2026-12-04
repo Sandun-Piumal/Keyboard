@@ -1,5 +1,6 @@
 package com.sinkeyboard.ime
 
+import androidx.compose.ui.layout.positionInWindow
 import android.inputmethodservice.InputMethodService
 import android.inputmethodservice.InputMethodService.Insets
 import android.media.AudioManager
@@ -487,14 +488,38 @@ class SinKeyInputMethodService : InputMethodService() {
         // content, matching the platform default so nothing regresses
         // before our first layout pass / while content is intentionally
         // blank.
-        val keyboardTop = if (keyboardContentHeightPx > 0) {
+        // Same approach as AOSP LatinIME: content/visible insets tell the host
+        // app how much to shrink/pan (must be exact, or an extra gap appears
+        // above the keyboard), while an explicit touchable REGION decides
+        // what the keyboard window receives touches for.
+        val measuredTop = if (keyboardContentTopPx >= 0) keyboardContentTopPx else -1
+        val formulaTop = if (keyboardContentHeightPx > 0) {
             (windowHeight - keyboardContentHeightPx).coerceAtLeast(0)
         } else {
-            0
+            -1
+        }
+        // Exact value for the host app's resize (no extra gap).
+        val keyboardTop = when {
+            measuredTop >= 0 -> measuredTop
+            formulaTop >= 0 -> formulaTop
+            else -> 0
+        }
+        // Touch region starts at the HIGHER of the two estimates so no key
+        // can ever fall outside it (Android 15 / OEM edge-to-edge builds).
+        val touchTop = when {
+            measuredTop >= 0 && formulaTop >= 0 -> minOf(measuredTop, formulaTop)
+            else -> keyboardTop
         }
         outInsets.contentTopInsets = keyboardTop
         outInsets.visibleTopInsets = keyboardTop
-        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_CONTENT
+        val windowWidth = window?.window?.decorView?.width ?: 0
+        if (windowWidth > 0 && windowHeight > 0) {
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.set(0, touchTop, windowWidth, windowHeight)
+        } else {
+            // Window not laid out yet: never leave an empty touch region.
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
+        }
     }
 
     override fun onCreate() {
@@ -998,6 +1023,9 @@ class SinKeyInputMethodService : InputMethodService() {
     // aligned content Box in onCreateInputView below.
     @Volatile
     private var keyboardContentHeightPx = 0
+    // Absolute Y of the keyboard's top edge inside the IME window, measured
+    // directly (positionInWindow) so nav-bar/edge-to-edge offsets are included.
+    private var keyboardContentTopPx = -1
 
     override fun onCreateInputView(): View? {
         android.util.Log.d("SinKeyDebug", "onCreateInputView called, imeComposeView is null? ${imeComposeView == null}")
@@ -1102,8 +1130,10 @@ class SinKeyInputMethodService : InputMethodService() {
                     Box(
                         modifier = Modifier.onGloballyPositioned { coords ->
                             val h = coords.size.height
-                            if (h != keyboardContentHeightPx) {
+                            val top = coords.positionInWindow().y.toInt()
+                            if (h != keyboardContentHeightPx || top != keyboardContentTopPx) {
                                 keyboardContentHeightPx = h
+                                keyboardContentTopPx = top
                                 // Re-run onComputeInsets with the new height so
                                 // the touchable area never stays stale.
                                 imeComposeView?.requestLayout()
