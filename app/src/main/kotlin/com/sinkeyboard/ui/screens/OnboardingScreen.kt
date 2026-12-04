@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.widget.Toast
 import android.database.ContentObserver
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.core.animateDpAsState
@@ -23,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -347,10 +349,19 @@ fun OnboardingScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         OnboardingBackground(colors)
 
-        Column(
+        // The whole page scrolls: on small screens / large font sizes the
+        // content no longer gets squeezed or clipped, you just scroll down.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
+        ) {
+        val pagerHeight = (maxHeight - 52.dp - 38.dp - actionHeight - bottomGap)
+            .coerceAtLeast(300.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
         ) {
             // Skip — jumps to the last (setup) page. Hidden there, but the row
             // keeps its height so nothing shifts between pages.
@@ -376,7 +387,7 @@ fun OnboardingScreen(
 
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.height(pagerHeight)
             ) { page ->
                 OnboardingSlideContent(if (setupOnly) setupOnlySlide else slides[page], colors)
             }
@@ -394,12 +405,11 @@ fun OnboardingScreen(
                 )
             }
 
-            // Fixed-height action area → dots and content never shift between pages.
+            // Action area keeps a minimum height so dots/content do not jump between pages.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(actionHeight)
-                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = actionHeight)
                     .padding(horizontal = 24.dp)
             ) {
                 if (isLastSlide) {
@@ -413,7 +423,16 @@ fun OnboardingScreen(
                         subtitle = "Turn on SinKey in system keyboard settings.",
                         actionLabel = "Enable Now",
                         done = enabled,
-                        onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Open Settings > Language & input > On-screen keyboard and enable SinKey", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     SetupStepCard(
@@ -426,8 +445,18 @@ fun OnboardingScreen(
                         actionLabel = "Set as Default",
                         done = isDefault,
                         onClick = {
-                            val imm = context.getSystemService(InputMethodManager::class.java)
-                            imm.showInputMethodPicker()
+                            try {
+                                val imm = context.getSystemService(InputMethodManager::class.java)
+                                imm.showInputMethodPicker()
+                            } catch (e: Exception) {
+                                try {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            }
                         }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -464,6 +493,7 @@ fun OnboardingScreen(
 
             // Leaves room for the decorative wave at the very bottom.
             Spacer(modifier = Modifier.height(bottomGap))
+        }
         }
 
         // "Create profile" — the same form the Profile screen uses, shown
@@ -647,6 +677,10 @@ private fun SetupStepCard(
             .clip(shape)
             .background(colors.stepRowBg)
             .border(1.dp, colors.stepRowBorder, shape)
+            // Whole card is the tap target (not just the small pill) and is
+            // at least 56dp tall, so taps land reliably on every phone.
+            .clickable(enabled = !done, onClick = onClick)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -687,7 +721,6 @@ private fun SetupStepCard(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .border(1.dp, tint.copy(alpha = 0.5f), RoundedCornerShape(50))
-                    .clickable(onClick = onClick)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
