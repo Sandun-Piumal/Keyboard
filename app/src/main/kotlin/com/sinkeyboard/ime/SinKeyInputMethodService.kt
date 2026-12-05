@@ -459,6 +459,14 @@ class SinKeyInputMethodService : InputMethodService() {
     // been sent before the resulting callback fires, which is guaranteed by
     // InputConnection ordering.
     private var pendingSelfEdits = 0
+    // When the last self-edit was sent. A self-edit's onUpdateSelection echo
+    // normally arrives within a few ms, but editors send NO callback at all
+    // when an edit leaves the selection unchanged (or coalesce several edits
+    // into one). pendingSelfEdits then stays > 0 forever and silently
+    // swallows the user's NEXT real tap (no reseed, no suggestions). A stale
+    // count is detected by age and dropped.
+    private var lastSelfEditUptimeMs = 0L
+    private val STALE_SELF_EDIT_MS = 350L
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
@@ -1566,6 +1574,11 @@ class SinKeyInputMethodService : InputMethodService() {
             candidatesStart >= 0 && candidatesEnd >= 0 &&
             (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)
         if (leftComposingRegion) pendingSelfEdits = 0
+        if (pendingSelfEdits > 0 &&
+            android.os.SystemClock.uptimeMillis() - lastSelfEditUptimeMs > STALE_SELF_EDIT_MS
+        ) {
+            pendingSelfEdits = 0
+        }
 
         if (pendingSelfEdits > 0) {
             pendingSelfEdits--
@@ -1573,12 +1586,21 @@ class SinKeyInputMethodService : InputMethodService() {
             return
         }
 
+        val isFirstCallbackInField = expectedCursorPosition == -1
         val isExternalMove = leftComposingRegion ||
             (expectedCursorPosition != -1 && newSelEnd != expectedCursorPosition)
         // Recorded before finishComposingText() runs below — see the
         // StackOverflowError note on that call for why this ordering
         // matters, not just tidiness.
         expectedCursorPosition = newSelEnd
+        // The tap that OPENS the keyboard arrives as this first callback;
+        // it used to be swallowed, so tapping into an existing word right
+        // as the keyboard appeared showed no suggestions at all.
+        if (isFirstCallbackInField && newSelStart == newSelEnd &&
+            wordBuffer.isEmpty() && englishBuffer.isEmpty()
+        ) {
+            currentInputConnection?.let { reseedSuggestionsForWordAtCursor(it) }
+        }
         if (isExternalMove) {
             // Cursor landed somewhere we didn't put it — whatever was being
             // composed is no longer at the cursor, so there's nothing
@@ -1722,6 +1744,7 @@ class SinKeyInputMethodService : InputMethodService() {
         // mark that we're expecting one more self-caused onUpdateSelection()
         // callback; that callback itself is what records the real position.
         pendingSelfEdits++
+        lastSelfEditUptimeMs = android.os.SystemClock.uptimeMillis()
     }
 
     /**
@@ -4040,6 +4063,26 @@ class SinKeyInputMethodService : InputMethodService() {
         }
 
         if (isSinhalaTyping()) {
+            // Resumed word already in Sinhala script (user tapped inside an
+            // existing word): phonetic variants make no sense for it (the
+            // old path produced junk like word+"අ"). Show the word itself
+            // plus learned/dictionary completions of it.
+            val isPureSinhalaScript = raw.any { it.code in 0x0D80..0x0DFF } &&
+                raw.none { it in 'a'..'z' || it in 'A'..'Z' }
+            if (isPureSinhalaScript) {
+                val only = listOf(raw)
+                if (currentLanguage.value == "mix") {
+                    mixSinhalaSuggestions = only
+                    recomputeMixSuggestions()
+                } else {
+                    suggestions.value = only
+                }
+                fetchPersonalSuggestions(
+                    raw, "si", baseList = only,
+                    rawSnapshot = raw, variantRaw = null
+                )
+                return
+            }
             val primary = SinhalaTransliterator.transliterate(raw)
             val list = mutableListOf<String>()
 
