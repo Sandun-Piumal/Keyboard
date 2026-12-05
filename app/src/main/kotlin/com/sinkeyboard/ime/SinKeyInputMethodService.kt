@@ -129,6 +129,9 @@ class SinKeyInputMethodService : InputMethodService() {
      */
     private fun autoShiftAllowed(): Boolean = currentLanguage.value == "en"
     private var suggestions = mutableStateOf<List<String>>(emptyList())
+    // Bumped on every updateSuggestions() — lets the toolbar's temporary
+    // "show tools" peek end the moment the user types again.
+    private val suggestionRefreshTick = mutableStateOf(0)
     // Set right after an autocorrect silently swaps what the user typed for
     // a dictionary/spell-checker word at SPACE — holds the original typed
     // word so the "Undo" chip (rendered by KeyboardView whenever this is
@@ -1169,6 +1172,7 @@ class SinKeyInputMethodService : InputMethodService() {
                             boardStack.value = boardStack.value + Board.CLIPBOARD
                         },
                         suggestions = suggestions.value,
+                        suggestionRefreshTick = suggestionRefreshTick.value,
                         onSuggestionSelected = { word, idx -> if (isTranslateMode.value) handleTranslateSuggestion(word) else handleSuggestion(word, idx) },
                         autocorrectUndoWord = autocorrectUndo.value?.originalTyped,
                         onUndoAutocorrect = ::undoAutocorrect,
@@ -4059,6 +4063,7 @@ class SinKeyInputMethodService : InputMethodService() {
     }
 
     private fun updateSuggestions() {
+        suggestionRefreshTick.value = suggestionRefreshTick.value + 1
         val raw = if (isSinhalaTyping()) wordBuffer.toString() else englishBuffer.toString()
         if (raw.isEmpty()) {
             // Nothing typed yet for the next word — if we know what word
