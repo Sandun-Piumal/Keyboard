@@ -565,6 +565,24 @@ class SinKeyInputMethodService : InputMethodService() {
         // fire-and-forget here rather than gating keyboard startup on it.
         serviceScope.launch { wordRepo.seedBaseDictionaryIfNeeded() }
 
+        // Warm-up: the first keystroke used to pay for building the Sinhala
+        // candidate/transliteration tables and opening the word database on
+        // the main thread (the small lag when you start typing, and slow
+        // first suggestions). Do that work once, in the background, now.
+        serviceScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                SinhalaTransliterator.transliterate("kohoma")
+                com.sinkeyboard.keyboard.SinhalaCandidateMap.candidatesFor("ka")
+                com.sinkeyboard.keyboard.SinhalaVariants.generate("kohoma")
+                wordRepo.suggestionsFor("ක", "si", 1)
+                wordRepo.suggestionsFor("he", "en", 1)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("SinKey", "warm-up failed", e)
+            }
+        }
+
         // BUG FIX (keyboard sometimes never appears): this used to be
         // `runBlocking { prefs.defaultLanguage.first() }` — a synchronous
         // DataStore disk read on the main thread, during onCreate(), which
