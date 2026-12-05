@@ -784,6 +784,8 @@ internal fun KeyboardView(
     // cursor tap). AppsMicBar uses it to drop its temporary "show tools"
     // peek as soon as the user starts typing again.
     suggestionRefreshTick: Int = 0,
+    // Views inflated from the system autofill service's inline suggestions.
+    autofillViews: List<android.view.View> = emptyList(),
     onSuggestionSelected: (String, Int) -> Unit = { _, _ -> },
     // Non-null right after a silent autocorrect swapped what the user
     // typed for a spell-checker correction — holds the original typed
@@ -1061,6 +1063,7 @@ internal fun KeyboardView(
     val recentEmojis by prefsManager.recentEmojis.collectAsState(initial = emptyList())
     val clipRepository = remember { ClipRepository(context) }
     val clipHistory by clipRepository.history.collectAsState(initial = emptyList())
+    val hiddenClipHistory by clipRepository.hiddenHistory.collectAsState(initial = emptyList())
     val coroutineScope = rememberCoroutineScope()
     val selectedFontKey by prefsManager.keyboardFont.collectAsState(initial = FancyTextStyle.NONE.key)
     val decorationEnabled by prefsManager.decorationEnabled.collectAsState(initial = false)
@@ -1202,6 +1205,7 @@ internal fun KeyboardView(
                     // pre-existing phone/symbols/numpad cases still do.
                     suggestions = if (isPhoneInput || currentBoard == Board.SYMBOLS || currentBoard == Board.NUMPAD) emptyList() else suggestions,
                     suggestionRefreshTick = suggestionRefreshTick,
+                    autofillViews = autofillViews,
                     onSuggestionSelected = onSuggestionSelected,
                     autocorrectUndoWord = if (isPhoneInput || currentBoard == Board.SYMBOLS || currentBoard == Board.NUMPAD || isTranslateMode) null else autocorrectUndoWord,
                     onUndoAutocorrect = onUndoAutocorrect,
@@ -1301,6 +1305,7 @@ internal fun KeyboardView(
                     targetContentHeight = measuredMainContentHeight + 48.dp +
                         (if (!isPhoneInput && (showUpdateBanner || recentEmojis.isNotEmpty())) 44.dp else 0.dp),
                     history = clipHistory,
+                    hiddenHistory = hiddenClipHistory,
                     onPaste = { text -> onKey("PASTE_TEXT:$text") },
                     onTogglePin = { text, pinned ->
                         coroutineScope.launch { clipRepository.setPinned(text, pinned) }
@@ -1308,8 +1313,8 @@ internal fun KeyboardView(
                     onDelete = { text ->
                         coroutineScope.launch { clipRepository.delete(text) }
                     },
-                    onClearAll = {
-                        coroutineScope.launch { clipRepository.clearUnpinned() }
+                    onClearAll = { kind ->
+                        coroutineScope.launch { clipRepository.clearUnpinned(kind) }
                     },
                     onBack = { popBoard() }
                 )
@@ -2473,6 +2478,7 @@ private fun AppsMicBar(
     onCopyPreviewExpand: () -> Unit = {},
     suggestions: List<String>,
     suggestionRefreshTick: Int = 0,
+    autofillViews: List<android.view.View> = emptyList(),
     onSuggestionSelected: (String, Int) -> Unit,
     // Non-null right after an autocorrect swap — renders as a distinct
     // "Undo" chip pinned before the regular suggestions. See KeyboardView's
@@ -2582,7 +2588,10 @@ private fun AppsMicBar(
     // still win over the plain tools row the same as before; the copy
     // preview only replaces the *icons* inside the tools-row branch, so it
     // never appears while actively typing (isTyping already covers that).
-    if (showSuggestionStrip) {
+    if (autofillViews.isNotEmpty()) {
+        // Autofill chips from the system autofill service take the strip.
+        AutofillChipsRow(autofillViews, colors)
+    } else if (showSuggestionStrip) {
             // ── Suggestion strip ─────────────────────────────────────────
             // FIX: The grid/apps icon (TOOL_APPS) used to disappear entirely
             // while typing because this whole branch replaced the tools row.
@@ -4865,13 +4874,18 @@ private fun ClipboardHistoryView(
     // by a dp or two from the actual rendered height due to rounding.
     targetContentHeight: Dp,
     history: List<ClipEntity>,
+    hiddenHistory: List<ClipEntity>,
     onPaste: (String) -> Unit,
     onTogglePin: (String, Boolean) -> Unit,
     onDelete: (String) -> Unit,
-    onClearAll: () -> Unit,
+    onClearAll: (Int) -> Unit,
     onBack: () -> Unit
 ) {
     val headerHeight = 44.dp
+    // 0 = ordinary clipboard, 1 = hidden messages (ClipEntity.KIND_*).
+    var selectedTab by remember { mutableStateOf(ClipEntity.KIND_NORMAL) }
+    val showingHidden = selectedTab == ClipEntity.KIND_HIDDEN
+    val shown = if (showingHidden) hiddenHistory else history
 
     Column(modifier = Modifier.fillMaxWidth().height(targetContentHeight).background(colors.bg)) {
         // Header: back arrow, title, clear-all
@@ -4903,26 +4917,50 @@ private fun ClipboardHistoryView(
                 color = colors.keyText,
                 modifier = Modifier.weight(1f).padding(start = 4.dp)
             )
-            if (history.any { !it.pinned }) {
+            if (shown.any { !it.pinned }) {
                 Text(
                     text = "Clear all",
                     fontSize = 13.sp,
                     color = colors.subText,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable { onClearAll() }
+                        .clickable { onClearAll(selectedTab) }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }
 
-        if (history.isEmpty()) {
+        // Tabs: ordinary clipboard | hidden messages.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                ClipEntity.KIND_NORMAL to "Clipboard",
+                ClipEntity.KIND_HIDDEN to "Hidden"
+            ).forEach { (kind, label) ->
+                val selected = selectedTab == kind
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    color = if (selected) colors.keyText else colors.subText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) colors.cardBg else Color.Transparent)
+                        .clickable { selectedTab = kind }
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        if (shown.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Nothing copied yet",
+                    text = if (showingHidden) "No hidden messages yet" else "Nothing copied yet",
                     fontSize = 13.sp,
                     color = colors.subText
                 )
@@ -4932,8 +4970,17 @@ private fun ClipboardHistoryView(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                items(history, key = { it.text }) { clip ->
-                    ClipRow(clip = clip, colors = colors, onPaste = onPaste, onTogglePin = onTogglePin, onDelete = onDelete)
+                items(shown, key = { it.text }) { clip ->
+                    ClipRow(
+                        clip = clip,
+                        colors = colors,
+                        // Hidden rows show the decoded message; pasting still
+                        // inserts the full encoded text so the other side can decode it.
+                        displayText = if (clip.kind == ClipEntity.KIND_HIDDEN) {
+                            com.sinkeyboard.keyboard.ZeroWidthEncoder.decode(clip.text) ?: clip.text
+                        } else clip.text,
+                        onPaste = onPaste, onTogglePin = onTogglePin, onDelete = onDelete
+                    )
                 }
             }
         }
@@ -4946,6 +4993,7 @@ private fun ClipboardHistoryView(
 private fun ClipRow(
     clip: ClipEntity,
     colors: KeyboardColors,
+    displayText: String = clip.text,
     onPaste: (String) -> Unit,
     onTogglePin: (String, Boolean) -> Unit,
     onDelete: (String) -> Unit
@@ -4961,7 +5009,7 @@ private fun ClipRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = clip.text,
+            text = displayText,
             fontSize = 14.sp,
             color = colors.keyText,
             maxLines = 2,
@@ -5692,3 +5740,34 @@ private fun PhoneDialPadView(
             }
         }
     }
+
+
+/** Hosts the autofill service's inline suggestion views in a horizontally scrolling row. */
+@Composable
+private fun AutofillChipsRow(views: List<android.view.View>, colors: KeyboardColors) {
+    androidx.compose.ui.viewinterop.AndroidView(
+        modifier = Modifier.fillMaxWidth().height(48.dp).background(colors.bg),
+        factory = { ctx ->
+            android.widget.HorizontalScrollView(ctx).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                })
+            }
+        },
+        update = { scroll ->
+            val row = scroll.getChildAt(0) as android.widget.LinearLayout
+            row.removeAllViews()
+            val margin = (6 * scroll.resources.displayMetrics.density).toInt()
+            views.forEach { v ->
+                (v.parent as? android.view.ViewGroup)?.removeView(v)
+                val lp = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = margin; marginEnd = margin }
+                row.addView(v, lp)
+            }
+        }
+    )
+}
