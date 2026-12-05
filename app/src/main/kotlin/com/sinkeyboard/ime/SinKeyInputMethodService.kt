@@ -83,7 +83,9 @@ class SinKeyInputMethodService : InputMethodService() {
     // onCreate (see registerShortcutObserver) rather than re-read from
     // DataStore on every keystroke.
     @Volatile
-    private var cachedQuickTextEnabled: Boolean = false
+    private var cachedQuickTextPref: Boolean = false
+    // No shortcut expansion inside secure fields (a password must stay exactly as typed).
+    private val cachedQuickTextEnabled: Boolean get() = cachedQuickTextPref && !secureInput
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     // Listens system-wide for clipboard changes (not just copies made inside
@@ -119,7 +121,7 @@ class SinKeyInputMethodService : InputMethodService() {
     private var currentLanguage = mutableStateOf("mix")
 
     /** True when the buffer typing engine should run in Sinhala/phonetic mode ("si" or "mix"). */
-    private fun isSinhalaTyping(): Boolean = currentLanguage.value != "en"
+    private fun isSinhalaTyping(): Boolean = currentLanguage.value != "en" && !latinOnlyInput
 
     /**
      * Auto-shift (capital at field start / after a sentence end) is for English only.
@@ -315,7 +317,9 @@ class SinKeyInputMethodService : InputMethodService() {
     // pattern instead of generating the default dot/quote one, so a user
     // with both features on sees one coherent decorative-looking result
     // rather than two independent wrappers stacked on each other.
-    private var cachedHiddenMessageEnabled = false
+    private var cachedHiddenMessagePref = false
+    // Never hide-encode (or decode-reveal) anything in a secure field.
+    private val cachedHiddenMessageEnabled: Boolean get() = cachedHiddenMessagePref && !secureInput
     // "Incognito" — Decorative-text page toggle, above "Decorate
     // suggestions" (see KeyboardView's DecorationPickerView /
     // PreferencesManager.Keys.INCOGNITO_ENABLED). Read at every place this
@@ -325,7 +329,27 @@ class SinKeyInputMethodService : InputMethodService() {
     // learning, and addRecentEmoji — so turning it on pauses all of them at
     // once without touching typing/suggestions/decoration themselves,
     // which keep working normally.
-    private var cachedIncognitoEnabled = false
+    private var cachedIncognitoPref = false
+    // Secure input (password-type field, or the host asked for no personalised
+    // learning): behaves like Incognito for as long as that field is focused,
+    // on top of the user's own Incognito setting — nothing typed is learned,
+    // recorded, counted or suggested. Reset on every onStartInputView.
+    private var secureInput = false
+    // Email / URL / password fields: letters go in exactly as typed (Latin),
+    // never converted to Sinhala, whatever the keyboard's language is.
+    private var latinOnlyInput = false
+    // Host asked for no suggestions (TYPE_TEXT_FLAG_NO_SUGGESTIONS).
+    private var noSuggestionsInput = false
+    // Saved email (Profile > Email for autofill) offered as a one-tap chip in
+    // empty email fields. emailChipShowing is true only while that chip is the
+    // sole thing in the suggestion strip.
+    private var cachedSavedEmail = ""
+    private var emailChipShowing = false
+    // Inline autofill chips (Android 11+): views inflated from the system
+    // autofill service's suggestions (saved emails / passwords). Shown in the
+    // toolbar strip while non-empty; cleared when the field loses focus.
+    private val inlineAutofillViews = mutableStateOf<List<android.view.View>>(emptyList())
+    private val cachedIncognitoEnabled: Boolean get() = cachedIncognitoPref || secureInput
     // Hidden-message "session" state: while the feature is on, every word
     // commit re-encodes the WHOLE sentence typed so far (not just the new
     // word) into one single ZW_START…ZW_END span, replacing whatever
@@ -415,6 +439,7 @@ class SinKeyInputMethodService : InputMethodService() {
      * suggestion for the wrong word.
      */
     private fun clearSuggestions() {
+        emailChipShowing = false
         suggestions.value = emptyList()
         mixSinhalaSuggestions = emptyList()
         mixEnglishSuggestions = emptyList()
@@ -564,6 +589,9 @@ class SinKeyInputMethodService : InputMethodService() {
         // DictionarySeeder.seedIfNeeded's version check), so it's safe to
         // fire-and-forget here rather than gating keyboard startup on it.
         serviceScope.launch { wordRepo.seedBaseDictionaryIfNeeded() }
+        serviceScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try { clipRepo.moveExistingHiddenClips() } catch (e: Exception) { /* non-critical */ }
+        }
 
         // Warm-up: the first keystroke used to pay for building the Sinhala
         // candidate/transliteration tables and opening the word database on
@@ -631,18 +659,21 @@ class SinKeyInputMethodService : InputMethodService() {
                 // session instead of silently resuming a stale one (which
                 // would also desync hiddenMessageLastEncodedLength from
                 // whatever plain text got typed while the feature was off).
-                if (!it && cachedHiddenMessageEnabled) resetHiddenMessageSession()
-                cachedHiddenMessageEnabled = it
+                if (!it && cachedHiddenMessagePref) resetHiddenMessageSession()
+                cachedHiddenMessagePref = it
             }
         }
         serviceScope.launch {
             prefs.mixAutoSinhala.collect { cachedMixAutoSinhala = it }
         }
         serviceScope.launch {
-            prefs.incognitoEnabled.collect { cachedIncognitoEnabled = it }
+            prefs.incognitoEnabled.collect { cachedIncognitoPref = it }
         }
         serviceScope.launch {
-            prefs.quickTextEnabled.collect { cachedQuickTextEnabled = it }
+            prefs.profileEmail.collect { cachedSavedEmail = it }
+        }
+        serviceScope.launch {
+            prefs.quickTextEnabled.collect { cachedQuickTextPref = it }
         }
         // Keeps shortcutCache in sync with Settings > Quick text — every
         // add/edit/delete there re-emits the full list here, so a shortcut
@@ -709,7 +740,13 @@ class SinKeyInputMethodService : InputMethodService() {
                     // above still runs regardless — that's a read of what's
                     // already on the clipboard, not a new write to storage,
                     // so it isn't something Incognito needs to suppress.
-                    if (!cachedIncognitoEnabled) {
+                    // Items the source app flags as sensitive (password managers,
+                    // OTP/banking apps; Android 13+) are never recorded, shown
+                    // in the copy preview or learned from.
+                    val isSensitiveClip = try {
+                        clip.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true
+                    } catch (e: Exception) { false }
+                    if (!cachedIncognitoEnabled && !isSensitiveClip) {
                         serviceScope.launch { clipRepo.record(text) }
                         learnWordsFromClipboard(text)
                         // Hidden message ON: never show the copy-preview
@@ -1191,6 +1228,7 @@ class SinKeyInputMethodService : InputMethodService() {
                         },
                         suggestions = suggestions.value,
                         suggestionRefreshTick = suggestionRefreshTick.value,
+                        autofillViews = inlineAutofillViews.value,
                         onSuggestionSelected = { word, idx -> if (isTranslateMode.value) handleTranslateSuggestion(word) else handleSuggestion(word, idx) },
                         autocorrectUndoWord = autocorrectUndo.value?.originalTyped,
                         onUndoAutocorrect = ::undoAutocorrect,
@@ -1443,6 +1481,55 @@ class SinKeyInputMethodService : InputMethodService() {
         lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
     }
 
+    /**
+     * Decides how careful to be in the field that just got focus. Mirrors what
+     * mainstream keyboards do: password fields (and fields that ask for no
+     * personalised learning) get no suggestions, no learning, no stats, no
+     * clipboard/hidden-message features and plain Latin typing; email and URL
+     * fields just type Latin.
+     */
+    private fun classifyInputField(info: EditorInfo?) {
+        val type = info?.inputType ?: 0
+        val cls = type and android.text.InputType.TYPE_MASK_CLASS
+        val variation = type and android.text.InputType.TYPE_MASK_VARIATION
+        val isTextClass = cls == android.text.InputType.TYPE_CLASS_TEXT
+        val isPassword = (isTextClass && (
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            )) ||
+            (cls == android.text.InputType.TYPE_CLASS_NUMBER &&
+                variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        val noLearning = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        val isEmailOrUri = isTextClass && (
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_URI
+            )
+        secureInput = isPassword || noLearning
+        latinOnlyInput = isPassword || isEmailOrUri
+        noSuggestionsInput = isTextClass &&
+            (type and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+
+        // One-tap saved-email chip: only in an email-type field (or one whose
+        // hint/label says "email"), when nothing has been typed there yet.
+        val hint = ((info?.hintText ?: "").toString() + " " + (info?.label ?: "").toString()).lowercase()
+        val looksLikeEmailField = isTextClass && (
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+            ) || hint.contains("email") || hint.contains("e-mail")
+        emailChipShowing = false
+        if (looksLikeEmailField && !isPassword && !secureInput && cachedSavedEmail.isNotBlank()) {
+            val ic = currentInputConnection
+            val alreadyTyped = ic?.getTextBeforeCursor(1, 0)?.isNotEmpty() == true ||
+                ic?.getTextAfterCursor(1, 0)?.isNotEmpty() == true
+            if (!alreadyTyped) {
+                emailChipShowing = true
+                suggestions.value = listOf(cachedSavedEmail)
+            }
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         ensureComposeViewAttached()
@@ -1506,6 +1593,7 @@ class SinKeyInputMethodService : InputMethodService() {
         // focus moves elsewhere.
         clearAutocorrectUndoIfAny()
         currentInputTypeState.value = info?.inputType ?: 0
+        classifyInputField(info)
         // -1 = "don't know yet" — the very first onUpdateSelection call for
         // this field will just record the real position instead of treating
         // it as a jump (see onUpdateSelection).
@@ -1815,7 +1903,61 @@ class SinKeyInputMethodService : InputMethodService() {
             .minByOrNull { it.key.length }
             ?.key?.dropLast(1)
 
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(
+        uiExtras: android.os.Bundle
+    ): android.view.inputmethod.InlineSuggestionsRequest? {
+        return try {
+            val density = resources.displayMetrics.density
+            val minSize = android.util.Size((48 * density).toInt(), (36 * density).toInt())
+            val maxSize = android.util.Size(resources.displayMetrics.widthPixels, (48 * density).toInt())
+            val style = androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder().build()
+            val styles = androidx.autofill.inline.UiVersions.newStylesBuilder().addStyle(style).build()
+            val spec = android.widget.inline.InlinePresentationSpec.Builder(minSize, maxSize)
+                .setStyle(styles)
+                .build()
+            android.view.inputmethod.InlineSuggestionsRequest.Builder(listOf(spec))
+                .setMaxSuggestionCount(6)
+                .build()
+        } catch (e: Exception) {
+            android.util.Log.w("SinKey", "inline suggestions request failed", e)
+            null
+        }
+    }
+
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(
+        response: android.view.inputmethod.InlineSuggestionsResponse
+    ): Boolean {
+        val list = response.inlineSuggestions
+        if (list.isEmpty()) {
+            inlineAutofillViews.value = emptyList()
+            return false
+        }
+        val collected = arrayOfNulls<android.view.View>(list.size)
+        var remaining = list.size
+        val wrap = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        val size = android.util.Size(wrap, wrap)
+        fun oneDone() {
+            remaining--
+            if (remaining == 0) inlineAutofillViews.value = collected.filterNotNull()
+        }
+        list.forEachIndexed { index, suggestion ->
+            try {
+                suggestion.inflate(this, size, mainExecutor) { view ->
+                    collected[index] = view
+                    oneDone()
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("SinKey", "inline suggestion inflate failed", e)
+                oneDone()
+            }
+        }
+        return true
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
+        inlineAutofillViews.value = emptyList()
         super.onFinishInputView(finishingInput)
         android.util.Log.d("SinKeyDebug", "onFinishInputView called, finishingInput=$finishingInput")
         // lifecycle ON_PAUSE is driven by onWindowHidden()
@@ -1873,7 +2015,7 @@ class SinKeyInputMethodService : InputMethodService() {
         }
         maybeFeedback()
         val ic = currentInputConnection
-        if (ic == null) android.util.Log.w("SinKeyDebug", "handleKey($key): currentInputConnection is NULL")
+        if (ic == null) android.util.Log.w("SinKeyDebug", "handleKey: currentInputConnection is NULL")
         if (ic == null) return
         // Any key press other than tapping the undo chip itself (which goes
         // through undoAutocorrect(), not this function) means the user has
@@ -2432,6 +2574,12 @@ class SinKeyInputMethodService : InputMethodService() {
      * always starts from an empty buffer.
      */
     private fun openTranslateMode() {
+        // Translate sends the text to an online service — never from a
+        // password / no-learning field.
+        if (secureInput) {
+            android.widget.Toast.makeText(this, "Translate is off in password fields", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         commitPendingWord()
         englishBuffer.clear()
         resumedWordBeforeCursor = null
@@ -3629,6 +3777,14 @@ class SinKeyInputMethodService : InputMethodService() {
      */
     private fun handleSuggestion(word: String, suggestionIndex: Int? = null) {
         val ic = currentInputConnection ?: return
+        if (emailChipShowing && word == cachedSavedEmail) {
+            // Saved-email chip: insert exactly the address — no learning, no
+            // trailing space (some email/login fields reject whitespace).
+            emailChipShowing = false
+            ic.commitText(word, 1)
+            clearSuggestions()
+            return
+        }
         // Picking a suggestion is a separate edit from whatever autocorrect
         // last did — same reasoning as the clearAutocorrectUndoIfAny() call
         // at the top of handleKey.
@@ -4082,6 +4238,13 @@ class SinKeyInputMethodService : InputMethodService() {
 
     private fun updateSuggestions() {
         suggestionRefreshTick.value = suggestionRefreshTick.value + 1
+        emailChipShowing = false
+        if (secureInput || noSuggestionsInput) {
+            // Password / no-suggestions field: nothing is looked up or shown,
+            // and no spell-check request carrying the typed text is made.
+            clearSuggestions()
+            return
+        }
         val raw = if (isSinhalaTyping()) wordBuffer.toString() else englishBuffer.toString()
         if (raw.isEmpty()) {
             // Nothing typed yet for the next word — if we know what word
