@@ -1697,6 +1697,12 @@ class SinKeyInputMethodService : InputMethodService() {
         val script = detectWordScript(word) ?: return
         if (script == "si" && isSinhalaTyping()) {
             wordBuffer.append(word)
+        } else if (script == "en" && isSinhalaTyping()) {
+            // Latin-letter word (e.g. "kohoma") sitting in the field while
+            // the keyboard is in Sinhala or mix mode: feed it to the
+            // Sinhala pipeline exactly as if the user had just typed it, so
+            // the bar offers its Sinhala form (කොහොම / කොහොමද ...).
+            wordBuffer.append(word)
         } else if (script == "en") {
             englishBuffer.append(word)
         } else {
@@ -3282,7 +3288,11 @@ class SinKeyInputMethodService : InputMethodService() {
         // did.
         ic?.beginBatchEdit()
         ic?.finishComposingText()
-        if (onScreenPreview.isNotEmpty()) ic?.deleteSurroundingText(onScreenPreview.length, 0)
+        // Remove a tapped-back-into word by its REAL on-screen text first:
+        // for a Latin word (e.g. "kohoma") the rendered Sinhala preview has
+        // a different length and would delete the wrong characters.
+        val removedResumedWord = if (ic != null) consumeResumedWordIfStillPresent(ic) else false
+        if (!removedResumedWord && onScreenPreview.isNotEmpty()) ic?.deleteSurroundingText(onScreenPreview.length, 0)
         // If this word was resumed from an existing on-screen word (cursor
         // tapped back into it — see reseedSuggestionsForWordAtCursor), that
         // original text is still sitting in the field as plain committed
@@ -3637,7 +3647,10 @@ class SinKeyInputMethodService : InputMethodService() {
             // "remember which reading I picked" learning further down.
             val rawTypedForLearning = wordBuffer.toString()
             ic.finishComposingText()
-            if (onScreenPreview.isNotEmpty()) ic.deleteSurroundingText(onScreenPreview.length, 0)
+            // Tapped-back-into word (possibly Latin, e.g. "kohoma"): remove
+            // it by its real on-screen text, not the rendered preview.
+            val removedResumedWord = consumeResumedWordIfStillPresent(ic)
+            if (!removedResumedWord && onScreenPreview.isNotEmpty()) ic.deleteSurroundingText(onScreenPreview.length, 0)
             if (cachedHiddenMessageEnabled) {
                 // The auto-space below (after this if/else) is folded in
                 // here as trailingText instead — see replaceHiddenMessageSpan's
