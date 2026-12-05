@@ -780,6 +780,10 @@ internal fun KeyboardView(
     onCopyPreviewPaste: (String) -> Unit = {},
     onCopyPreviewExpand: () -> Unit = {},
     suggestions: List<String> = emptyList(),
+    // Bumped by the IME on every suggestion recompute (i.e. every keystroke /
+    // cursor tap). AppsMicBar uses it to drop its temporary "show tools"
+    // peek as soon as the user starts typing again.
+    suggestionRefreshTick: Int = 0,
     onSuggestionSelected: (String, Int) -> Unit = { _, _ -> },
     // Non-null right after a silent autocorrect swapped what the user
     // typed for a spell-checker correction — holds the original typed
@@ -1197,6 +1201,7 @@ internal fun KeyboardView(
                     // needs to force it empty for that case; only the
                     // pre-existing phone/symbols/numpad cases still do.
                     suggestions = if (isPhoneInput || currentBoard == Board.SYMBOLS || currentBoard == Board.NUMPAD) emptyList() else suggestions,
+                    suggestionRefreshTick = suggestionRefreshTick,
                     onSuggestionSelected = onSuggestionSelected,
                     autocorrectUndoWord = if (isPhoneInput || currentBoard == Board.SYMBOLS || currentBoard == Board.NUMPAD || isTranslateMode) null else autocorrectUndoWord,
                     onUndoAutocorrect = onUndoAutocorrect,
@@ -2467,6 +2472,7 @@ private fun AppsMicBar(
     onCopyPreviewPaste: (String) -> Unit = {},
     onCopyPreviewExpand: () -> Unit = {},
     suggestions: List<String>,
+    suggestionRefreshTick: Int = 0,
     onSuggestionSelected: (String, Int) -> Unit,
     // Non-null right after an autocorrect swap — renders as a distinct
     // "Undo" chip pinned before the regular suggestions. See KeyboardView's
@@ -2520,6 +2526,13 @@ private fun AppsMicBar(
     // usually empty, but the chip describing what was just corrected still
     // needs somewhere to render.
     val isTyping = suggestions.isNotEmpty() || autocorrectUndoWord != null
+    // While suggestions are showing, one tap on the "more tools" (grid)
+    // button swaps the strip for the tools row; tapping it again (now in the
+    // tools row) opens the More-tools page as usual. Typing again — any
+    // suggestion recompute — or the strip emptying drops back to suggestions.
+    var showToolsWhileTyping by remember { mutableStateOf(false) }
+    LaunchedEffect(suggestionRefreshTick, isTyping) { showToolsWhileTyping = false }
+    val showSuggestionStrip = isTyping && !showToolsWhileTyping
 
     // AnimatedContent was removed here — the slide/fade transition caused the
     // toolbar to render twice during WhatsApp emoji panel open/close because
@@ -2569,7 +2582,7 @@ private fun AppsMicBar(
     // still win over the plain tools row the same as before; the copy
     // preview only replaces the *icons* inside the tools-row branch, so it
     // never appears while actively typing (isTyping already covers that).
-    if (isTyping) {
+    if (showSuggestionStrip) {
             // ── Suggestion strip ─────────────────────────────────────────
             // FIX: The grid/apps icon (TOOL_APPS) used to disappear entirely
             // while typing because this whole branch replaced the tools row.
@@ -2587,7 +2600,7 @@ private fun AppsMicBar(
                         .padding(start = 8.dp)
                         .size(36.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable { onDecorationOpen() },
+                        .clickable { showToolsWhileTyping = true },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
