@@ -36,6 +36,8 @@ class PreferencesManager(private val context: Context) {
         // "male" or "female" — the only two options offered on the setup
         // screen. Blank until chosen.
         val PROFILE_GENDER = stringPreferencesKey("profile_gender")
+        // Email offered as a one-tap chip in email fields. Blank = feature off.
+        val PROFILE_EMAIL = stringPreferencesKey("profile_email")
         // Stored as "yyyy-MM-dd". Blank until chosen.
         val PROFILE_BIRTHDAY = stringPreferencesKey("profile_birthday")
         // True only once all four fields above have been saved together —
@@ -192,6 +194,15 @@ class PreferencesManager(private val context: Context) {
     /** "male" or "female", or "" if not yet chosen. */
     val profileGender: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[Keys.PROFILE_GENDER] ?: ""
+    }
+
+    /** Email shown as a chip in email fields, or "" when none saved. */
+    val profileEmail: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.PROFILE_EMAIL] ?: ""
+    }
+
+    suspend fun setProfileEmail(email: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.PROFILE_EMAIL] = email.trim() }
     }
 
     /** Stored as "yyyy-MM-dd", or "" if not yet chosen. */
