@@ -73,8 +73,23 @@ class WordRepository(context: Context) {
     /** Personal-dictionary matches for [prefix], most used / most recent first. */
     suspend fun suggestionsFor(prefix: String, language: String, limit: Int = 5): List<String> {
         if (prefix.isEmpty()) return emptyList()
-        return dao.findByPrefix(prefix, language, limit).map { it.word }
+        return prefixRows(prefix, language, limit).map { it.word }
     }
+
+    /**
+     * Rows starting with [prefix]. SQLite's default LIKE is case-insensitive,
+     * so `word LIKE 'x%'` cannot use the (language, word) index and scans
+     * every row of the language — for the hundreds of thousands of bundled
+     * Sinhala words that is a noticeable delay on EVERY keystroke. Sinhala
+     * has no letter case, so a plain binary range is equivalent and walks the
+     * index directly. English keeps LIKE (case-insensitive match; tiny list).
+     */
+    private suspend fun prefixRows(prefix: String, language: String, limit: Int): List<WordEntity> =
+        if (language == "si") {
+            dao.findByRange(prefix, prefix + "\uFFFF", language, limit)
+        } else {
+            dao.findByPrefix(prefix, language, limit)
+        }
 
     /**
      * True if [word] exists in the dictionary for [language] — either the
@@ -123,22 +138,26 @@ class WordRepository(context: Context) {
     ): List<String> {
         if (typed.isEmpty()) return emptyList()
 
-        val prefixHits = dao.findByPrefix(typed, language, limit).map { it.word }
+        val prefixHits = prefixRows(typed, language, limit).map { it.word }
         if (prefixHits.size >= limit) return prefixHits
 
         val firstChar = typed.first().toString()
-        val candidates = dao.findByFirstChar(firstChar, language, limit = 200)
+        val candidates = prefixRows(firstChar, language, 200)
 
-        val scored = candidates
-            .filter { it.word !in prefixHits && it.frequency >= minFuzzyTrust }
-            .map { entity ->
-                val distance = levenshtein(typed, entity.word)
-                Triple(entity.word, distance, entity.frequency)
-            }
-            .filter { (_, distance, _) -> distance in 1..maxDistance }
-            // Closer matches first; among equal distance, more-used words win.
-            .sortedWith(compareBy({ it.second }, { -it.third }))
-            .map { it.first }
+        // Edit-distance scoring of up to 200 candidates is pure CPU work;
+        // keep it off the main thread (the IME's scope runs on Main).
+        val scored = withContext(Dispatchers.Default) {
+            candidates
+                .filter { it.word !in prefixHits && it.frequency >= minFuzzyTrust }
+                .map { entity ->
+                    val distance = levenshtein(typed, entity.word)
+                    Triple(entity.word, distance, entity.frequency)
+                }
+                .filter { (_, distance, _) -> distance in 1..maxDistance }
+                // Closer matches first; among equal distance, more-used words win.
+                .sortedWith(compareBy({ it.second }, { -it.third }))
+                .map { it.first }
+        }
 
         return (prefixHits + scored).distinct().take(limit)
     }
@@ -179,6 +198,14 @@ class WordRepository(context: Context) {
         rawBuffer: String,
         previousWord: String?,
         limit: Int = 5
+    ): List<String> = withContext(Dispatchers.Default) {
+        rankSinhalaVariantsImpl(rawBuffer, previousWord, limit)
+    }
+
+    private suspend fun rankSinhalaVariantsImpl(
+        rawBuffer: String,
+        previousWord: String?,
+        limit: Int
     ): List<String> {
         val key = SinhalaTransliterator.normalizeCase(rawBuffer).trim()
         if (key.length < 2) return emptyList()
