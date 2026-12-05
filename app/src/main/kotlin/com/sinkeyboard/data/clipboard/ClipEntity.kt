@@ -19,5 +19,13 @@ import androidx.room.PrimaryKey
 data class ClipEntity(
     val text: String,
     val copiedAt: Long = System.currentTimeMillis(),
-    val pinned: Boolean = false
-)
+    val pinned: Boolean = false,
+    // KIND_NORMAL = ordinary copy, KIND_HIDDEN = a "hidden message" (zero-width
+    // encoded). Hidden ones live in their own tab of the clipboard board.
+    val kind: Int = KIND_NORMAL
+) {
+    companion object {
+        const val KIND_NORMAL = 0
+        const val KIND_HIDDEN = 1
+    }
+}
