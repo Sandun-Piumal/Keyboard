@@ -14,7 +14,7 @@ android {
         applicationId = "com.sinkeyboard"
         minSdk = 24
         targetSdk = 36
-        versionCode = 261202
+        versionCode = 261203
         versionName = "1.0.0"
     }
 
@@ -64,6 +64,8 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Inline autofill chips (email/password suggestions from the autofill service)
+    implementation("androidx.autofill:autofill:1.1.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.activity:activity-compose:1.9.1")
