@@ -39,11 +39,13 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ModeEdit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -115,6 +117,12 @@ fun ProfileScreen(
     val firstName by prefs.profileFirstName.collectAsState(initial = "")
     val lastName by prefs.profileLastName.collectAsState(initial = "")
     val gender by prefs.profileGender.collectAsState(initial = "")
+
+    // Email offered as a one-tap chip in email fields (stays on this phone).
+    val savedEmail by prefs.profileEmail.collectAsState(initial = "")
+    val showEmailDialog = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val emailDraft = remember { androidx.compose.runtime.mutableStateOf("") }
+    val emailScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Level still advances every 1000 characters typed (unchanged
     // thresholds) — only the *displayed* "points" value changes: it now
@@ -228,6 +236,42 @@ fun ProfileScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp)
         ) {
+            if (showEmailDialog.value) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showEmailDialog.value = false },
+                    title = { Text("Email for autofill") },
+                    text = {
+                        Column {
+                            Text(
+                                "Shown as a one-tap suggestion in email fields. Stored only on this phone. " +
+                                    "Leave empty to turn it off.",
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            androidx.compose.material3.OutlinedTextField(
+                                value = emailDraft.value,
+                                onValueChange = { emailDraft.value = it },
+                                singleLine = true,
+                                placeholder = { Text("name@example.com") },
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Email
+                                )
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            val value = emailDraft.value
+                            emailScope.launch { prefs.setProfileEmail(value) }
+                            showEmailDialog.value = false
+                        }) { Text("Save") }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { showEmailDialog.value = false }) { Text("Cancel") }
+                    }
+                )
+            }
+
             // ── Identity card ────────────────────────────────────────────
             Column(
                 modifier = Modifier
@@ -593,6 +637,17 @@ fun ProfileScreen(
                 iconBrush = Brush.verticalGradient(listOf(Color(0xFF7C4DFF), ProfileIndigoDeep)),
                 title = "Edit Profile",
                 onClick = onEditProfile
+            )
+            Spacer(Modifier.height(10.dp))
+            MenuRow(
+                p = p,
+                icon = Icons.Filled.Email,
+                iconBrush = Brush.verticalGradient(listOf(Color(0xFF7C4DFF), ProfileIndigoDeep)),
+                title = if (savedEmail.isBlank()) "Email for autofill" else "Email: $savedEmail",
+                onClick = {
+                    emailDraft.value = savedEmail
+                    showEmailDialog.value = true
+                }
             )
             Spacer(Modifier.height(10.dp))
             MenuRow(
