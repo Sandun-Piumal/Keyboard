@@ -7,28 +7,29 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ClipDao {
 
-    /** Pinned entries first (newest-pinned first), then unpinned newest-first. */
+    /** One tab's entries: pinned first (newest-pinned first), then unpinned newest-first. */
     @Query(
         """
         SELECT * FROM clips
+        WHERE kind = :kind
         ORDER BY pinned DESC, copiedAt DESC
         """
     )
-    fun observeAll(): Flow<List<ClipEntity>>
+    fun observeKind(kind: Int): Flow<List<ClipEntity>>
 
     /**
-     * Records a copy of [text]: inserts it if new, or just refreshes
-     * [copiedAt] (bumping it back to the top) if it was already copied
-     * before. Pinned state is preserved on conflict.
+     * Records a copy of [text] under [kind]: inserts it if new, or just
+     * refreshes [copiedAt] (bumping it back to the top) if it was already
+     * copied before. Pinned state is preserved on conflict.
      */
     @Query(
         """
-        INSERT INTO clips (text, copiedAt, pinned)
-        VALUES (:text, :now, 0)
-        ON CONFLICT(text) DO UPDATE SET copiedAt = :now
+        INSERT INTO clips (text, copiedAt, pinned, kind)
+        VALUES (:text, :now, 0, :kind)
+        ON CONFLICT(text) DO UPDATE SET copiedAt = :now, kind = :kind
         """
     )
-    suspend fun upsert(text: String, now: Long = System.currentTimeMillis())
+    suspend fun upsert(text: String, kind: Int, now: Long = System.currentTimeMillis())
 
     @Query("UPDATE clips SET pinned = :pinned WHERE text = :text")
     suspend fun setPinned(text: String, pinned: Boolean)
@@ -36,22 +37,25 @@ interface ClipDao {
     @Query("DELETE FROM clips WHERE text = :text")
     suspend fun delete(text: String)
 
-    /** Clears everything except pinned entries. */
-    @Query("DELETE FROM clips WHERE pinned = 0")
-    suspend fun clearUnpinned()
+    /** Clears one tab's unpinned entries. */
+    @Query("DELETE FROM clips WHERE pinned = 0 AND kind = :kind")
+    suspend fun clearUnpinned(kind: Int)
 
-    /**
-     * Keeps history from growing forever: deletes unpinned rows beyond the
-     * newest [keep] of them. Called after every insert.
-     */
+    /** Keeps only the newest [keep] unpinned entries of [kind]. */
     @Query(
         """
         DELETE FROM clips
-        WHERE pinned = 0 AND text NOT IN (
-            SELECT text FROM clips WHERE pinned = 0
+        WHERE pinned = 0 AND kind = :kind AND text NOT IN (
+            SELECT text FROM clips WHERE pinned = 0 AND kind = :kind
             ORDER BY copiedAt DESC LIMIT :keep
         )
         """
     )
-    suspend fun trimTo(keep: Int)
+    suspend fun trimTo(keep: Int, kind: Int)
+
+    @Query("SELECT * FROM clips WHERE kind = 0")
+    suspend fun allNormal(): List<ClipEntity>
+
+    @Query("UPDATE clips SET kind = :kind WHERE text = :text")
+    suspend fun setKind(text: String, kind: Int)
 }
