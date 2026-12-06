@@ -36,6 +36,10 @@ fun KeyboardHeightScreen(
     bottomSpaceSize: Float,          // 0f=S  1f=M  2f=L  3f=XL
     showKeyBorders: Boolean,
     keyOpacity: Float,
+    keySpacing: Float = 2f,          // 0..4: Tight, Compact, Normal, Wide, Extra
+    keyFontScale: Float = 2f,        // 0..4: 0.85x, 0.92x, 1.0x, 1.1x, 1.2x
+    onKeySpacingChange: (Float) -> Unit = {},
+    onKeyFontScaleChange: (Float) -> Unit = {},
     onKeyboardHeightChange: (Float) -> Unit,
     onBottomSpaceEnabledChange: (Boolean) -> Unit,
     onBottomSpaceSizeChange: (Float) -> Unit,
@@ -95,6 +99,52 @@ fun KeyboardHeightScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
+            GlassDivider(p)
+
+            // ── Key spacing ──────────────────────────────────────────────
+            SettingRow(
+                p, glyph = "↔️",
+                title = "Key spacing",
+                subtitle = "Gap between keys and between rows",
+                last = true
+            ) {
+                GlassPill(
+                    p, "Default",
+                    modifier = if (keySpacing == 2f) Modifier.alpha(0.55f)
+                    else Modifier.clickable { onKeySpacingChange(2f) }
+                )
+            }
+            FiveStepSlider(
+                p = p,
+                value = keySpacing,
+                labels = listOf("Tight", "Compact", "Normal", "Wide", "Extra"),
+                onValueChange = onKeySpacingChange,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            GlassDivider(p)
+
+            // ── Key font size ────────────────────────────────────────────
+            SettingRow(
+                p, glyph = "🔠",
+                title = "Key font size",
+                subtitle = "Size of the letters on the keys",
+                last = true
+            ) {
+                GlassPill(
+                    p, "Default",
+                    modifier = if (keyFontScale == 2f) Modifier.alpha(0.55f)
+                    else Modifier.clickable { onKeyFontScaleChange(2f) }
+                )
+            }
+            FiveStepSlider(
+                p = p,
+                value = keyFontScale,
+                labels = listOf("S", "M-", "M", "L", "XL"),
+                onValueChange = onKeyFontScaleChange,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             GlassDivider(p)
 
             // ── Show key borders ─────────────────────────────────────────
@@ -162,6 +212,43 @@ private fun SizeSlider(
                 Text(
                     text = label,
                     fontSize = 13.sp,
+                    fontWeight = if (current) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (current) p.iconIndigo else p.sub
+                )
+            }
+        }
+    }
+}
+
+/** A 5-step slider (0..4) with a label under each step, current one highlighted. */
+@Composable
+private fun FiveStepSlider(
+    p: HomePalette,
+    value: Float,
+    labels: List<String>,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Slider(
+            value = value,
+            onValueChange = { raw -> onValueChange(Math.round(raw).toFloat()) },
+            valueRange = 0f..4f,
+            steps = 3,          // 5 positions: 0..4
+            colors = glassSliderColors(p)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            labels.forEachIndexed { idx, label ->
+                val current = Math.round(value) == idx
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
                     fontWeight = if (current) FontWeight.ExtraBold else FontWeight.Medium,
                     color = if (current) p.iconIndigo else p.sub
                 )
