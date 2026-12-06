@@ -128,16 +128,16 @@ private val LightDev = DevColors(
 
 private val DarkDev = DevColors(
     dark = true,
-    bg = Color(0xFF0F0C1D), ink = Color(0xFFF2EEFF), title = Color(0xFFFFFFFF),
-    purple = Color(0xFFA78BFA), pillText = Color(0xFFD6C8FF), sub = Color(0xFFA9A6D6), label = Color(0xFFB9B6E0),
-    tile = Color(0xFF251D47), tileTop = Color(0xFF2B2252), pill = Color(0xFF34285F),
-    cardFill = Color(0xFF181331), cardLine = Color(0xFF2D2452), blobL = Color(0xFF231A49), blobR = Color(0xFF20174A),
-    miniTop = Color(0xFF211A43), miniBottom = Color(0xFF1A1534), miniLine = Color(0xFF3A2F6C),
+    bg = Color(0xFF0A0A0F), ink = Color(0xFFF2EEFF), title = Color(0xFFFFFFFF),
+    purple = Color(0xFFA78BFA), pillText = Color(0xFFD6C8FF), sub = Color(0xFFA7A5BE), label = Color(0xFFB4B2C8),
+    tile = Color(0xFF1C1A26), tileTop = Color(0xFF221F2E), pill = Color(0xFF2A2442),
+    cardFill = Color(0xFF121118), cardLine = Color(0xFF262337), blobL = Color(0xFF1B1830), blobR = Color(0xFF191530),
+    miniTop = Color(0xFF211A43), miniBottom = Color(0xFF131219), miniLine = Color(0xFF2E2A40),
     miniBlob1 = Color(0xFF2A2056), miniBlob2 = Color(0xFF251C4E),
-    codeTile = Color(0xFF34285F), codeGlyph = Color(0xFFC4B0FF), avatarGap = Color(0xFF1A1534),
+    codeTile = Color(0xFF2A2442), codeGlyph = Color(0xFFC4B0FF), avatarGap = Color(0xFF131219),
     sparkleBig = Color(0xFF9B7BFF), sparkleSmall = Color(0xFF7F5FE0),
     groupIcon = Color(0xFFA98BFF), megaIcon = Color(0xFFAE8CFF), globeIcon = Color(0xFFB093FF), contactIcon = Color(0xFFB093FF),
-    quote = Color(0xFFE6E1FF), divider = Color(0xFF3A2F6C), footer = Color(0xFF9C99D0), logoHalo = Color(0xFF2A2150),
+    quote = Color(0xFFE6E1FF), divider = Color(0xFF2E2A40), footer = Color(0xFF9593AB), logoHalo = Color(0xFF221F2E),
     waveLightTop = Color(0xFF30246A), waveLightBottom = Color(0xFF281E5C),
     waveDeepTop = Color(0xFF5E38CC), waveDeepBottom = Color(0xFF3F20A3), waveSwell = Color(0xFF2B1580),
     shadow = Color(0x66000000)
