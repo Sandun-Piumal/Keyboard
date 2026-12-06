@@ -64,7 +64,7 @@ private data class ThemeOption(val label: String, val siLabel: String, val bg: C
 
 private val themeOptions = listOf(
     ThemeOption("Light", "ආලෝකය", Color(0xFFF8F6FC), Color(0xFF0A0D2C), "☀️", ThemeMode.LIGHT),
-    ThemeOption("Night", "අඳුර", Color(0xFF0F0C1D), Color(0xFFF2EEFF), "🌙", ThemeMode.DARK),
+    ThemeOption("Night", "අඳුර", Color(0xFF0A0A0F), Color(0xFFF2EEFF), "🌙", ThemeMode.DARK),
     ThemeOption("Follow system", "පද්ධතිය", Color(0xFFE4DAFB), Color(0xFF4A1FC6), "⚙️", ThemeMode.SYSTEM)
 )
 
@@ -175,7 +175,7 @@ private val ThemeIndigo = Color(0xFF5B2BEF)
 private fun ringColor(p: HomePalette): Color = if (p.dark) Color(0xFF9B7BFF) else ThemeIndigo
 
 private fun tileFill(p: HomePalette): Brush =
-    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
     else Brush.verticalGradient(listOf(Color.White, Color(0xFFEFE7FF)))
 
 /**
@@ -268,7 +268,7 @@ private fun DefaultThemeCard(
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
                     .fillMaxWidth(0.5f)
-                    .background(Color(0xFF0F0C1D))
+                    .background(Color(0xFF0A0A0F))
             )
         }
         Text(
