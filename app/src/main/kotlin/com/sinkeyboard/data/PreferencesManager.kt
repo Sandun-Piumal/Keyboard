@@ -54,6 +54,9 @@ class PreferencesManager(private val context: Context) {
         val RECENT_EMOJIS = stringPreferencesKey("recent_emojis") // comma-separated
         // Keyboard Height settings
         val KEYBOARD_HEIGHT = floatPreferencesKey("keyboard_height") // 0f=S, 1f=M, 2f=L, 3f=XL
+        // Key spacing / key font size steps: 0..4, 2 = Normal (today's look).
+        val KEY_SPACING = floatPreferencesKey("key_spacing")
+        val KEY_FONT_SCALE = floatPreferencesKey("key_font_scale")
         val BOTTOM_SPACE_ENABLED = booleanPreferencesKey("bottom_space_enabled")
         val BOTTOM_SPACE_SIZE = floatPreferencesKey("bottom_space_size") // 0f=S, 1f=M, 2f=L, 3f=XL
         val SHOW_KEY_BORDERS = booleanPreferencesKey("show_key_borders")
@@ -235,6 +238,16 @@ class PreferencesManager(private val context: Context) {
     // 0f=S, 1f=M, 2f=L, 3f=XL — default S (0f)
     val keyboardHeight: Flow<Float> = context.dataStore.data.map { prefs ->
         prefs[Keys.KEYBOARD_HEIGHT] ?: 0f
+    }
+
+    /** 0..4 (Tight..Extra), default 2 = Normal. */
+    val keySpacing: Flow<Float> = context.dataStore.data.map { prefs ->
+        prefs[Keys.KEY_SPACING] ?: 2f
+    }
+
+    /** 0..4 (0.85x..1.2x), default 2 = 1.0x. */
+    val keyFontScale: Flow<Float> = context.dataStore.data.map { prefs ->
+        prefs[Keys.KEY_FONT_SCALE] ?: 2f
     }
 
     val bottomSpaceEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -430,6 +443,14 @@ class PreferencesManager(private val context: Context) {
         context.dataStore.edit { it[Keys.KEYBOARD_HEIGHT] = value }
     }
 
+    suspend fun setKeySpacing(value: Float) {
+        context.dataStore.edit { it[Keys.KEY_SPACING] = value }
+    }
+
+    suspend fun setKeyFontScale(value: Float) {
+        context.dataStore.edit { it[Keys.KEY_FONT_SCALE] = value }
+    }
+
     suspend fun setBottomSpaceEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.BOTTOM_SPACE_ENABLED] = enabled }
     }
@@ -603,6 +624,8 @@ class PreferencesManager(private val context: Context) {
             prefs[Keys.SWIPE_TYPING_ENABLED] = false
             prefs[Keys.SMOOTH_IME_TRANSITION] = true
             prefs[Keys.KEYBOARD_HEIGHT] = 0f
+            prefs[Keys.KEY_SPACING] = 2f
+            prefs[Keys.KEY_FONT_SCALE] = 2f
             prefs[Keys.BOTTOM_SPACE_ENABLED] = true
             prefs[Keys.BOTTOM_SPACE_SIZE] = 0f
             prefs[Keys.SHOW_KEY_BORDERS] = true
