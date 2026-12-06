@@ -20,10 +20,10 @@ val LightText = Color(0xFF0A0D2C)
 val LightSub = Color(0xFF5B5C9A)
 
 // Dark
-val NightBg = Color(0xFF0F0C1D)
-val NightSurface = Color(0xFF181331)
+val NightBg = Color(0xFF0A0A0F)
+val NightSurface = Color(0xFF121118)
 val NightText = Color(0xFFF2EEFF)
-val NightSub = Color(0xFFB9B6E0)
+val NightSub = Color(0xFFB4B2C8)
 
 private val LightColors = lightColorScheme(
     primary = BrandPrimary,
@@ -62,12 +62,12 @@ private val LightColors = lightColorScheme(
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFA78BFA),
     onPrimary = Color(0xFF1E0B5C),
-    primaryContainer = Color(0xFF34285F),
+    primaryContainer = Color(0xFF2A2442),
     onPrimaryContainer = Color(0xFFE6DEFF),
     inversePrimary = BrandPrimary,
     secondary = BrandAccent,
     onSecondary = Color(0xFF24106A),
-    secondaryContainer = Color(0xFF2F2457),
+    secondaryContainer = Color(0xFF25213B),
     onSecondaryContainer = Color(0xFFE0D6FF),
     tertiary = Color(0xFFF06BA3),
     onTertiary = Color(0xFF4A0D2B),
@@ -77,20 +77,20 @@ private val DarkColors = darkColorScheme(
     onBackground = NightText,
     surface = NightSurface,
     onSurface = NightText,
-    surfaceVariant = Color(0xFF251D47),
+    surfaceVariant = Color(0xFF1C1A26),
     onSurfaceVariant = NightSub,
     surfaceTint = Color(0xFFA78BFA),
     inverseSurface = Color(0xFFEDE8FF),
     inverseOnSurface = Color(0xFF241C3A),
-    outline = Color(0xFF6E5FB0),
-    outlineVariant = Color(0xFF2D2452),
-    surfaceBright = Color(0xFF2A2152),
+    outline = Color(0xFF5E5880),
+    outlineVariant = Color(0xFF262337),
+    surfaceBright = Color(0xFF22202E),
     surfaceDim = NightBg,
-    surfaceContainerLowest = Color(0xFF0B0916),
-    surfaceContainerLow = Color(0xFF140F28),
+    surfaceContainerLowest = Color(0xFF08080C),
+    surfaceContainerLow = Color(0xFF0F0E15),
     surfaceContainer = NightSurface,
-    surfaceContainerHigh = Color(0xFF211A41),
-    surfaceContainerHighest = Color(0xFF2A2150)
+    surfaceContainerHigh = Color(0xFF1A1823),
+    surfaceContainerHighest = Color(0xFF221F2E)
 )
 
 @Composable
