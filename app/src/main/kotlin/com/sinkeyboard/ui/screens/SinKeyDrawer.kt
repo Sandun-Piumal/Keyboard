@@ -122,7 +122,7 @@ fun SinKeyDrawer(
     }
 
     ModalDrawerSheet(
-        drawerContainerColor = if (dark) Color(0xFF17122F) else Color(0xFFF8F5FF)
+        drawerContainerColor = if (dark) Color(0xFF100F18) else Color(0xFFF8F5FF)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // lavender wave behind the lower half (tagline area)
@@ -413,7 +413,7 @@ private fun DrawerRow(
                 .shadow(5.dp, tile, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
                 .clip(tile)
                 .background(
-                    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                     else Brush.verticalGradient(listOf(Color(0xFFF6F1FF), Color(0xFFE0D3FD)))
                 )
                 .border(1.dp, if (p.dark) SolidColor(p.cardBorder) else GlossyWhite, tile),
