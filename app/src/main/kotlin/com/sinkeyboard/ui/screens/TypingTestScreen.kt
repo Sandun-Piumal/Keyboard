@@ -193,7 +193,7 @@ fun TypingTestScreen(
     val subColor = p.body
     val indigo = Color(0xFF5B2BEF)
     val indigoDeep = Color(0xFF34128F)
-    val innerBg = if (isDark) Color(0xFF2A2352) else Color(0xFFE6DCFB)
+    val innerBg = if (isDark) Color(0xFF221F32) else Color(0xFFE6DCFB)
 
     // Transparent page — MainActivity paints the About-Developer background.
     Column(
@@ -252,7 +252,7 @@ fun TypingTestScreen(
                     .shadow(8.dp, CircleShape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
                     .clip(CircleShape)
                     .background(
-                        if (isDark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                        if (isDark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                         else Brush.verticalGradient(listOf(Color.White, Color(0xFFEAE0FF)))
                     )
                     .border(1.5.dp, if (isDark) SolidColor(p.cardBorder) else GlossyWhite, CircleShape),
@@ -453,7 +453,7 @@ fun TypingTestScreen(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(if (isDark) Color(0xFF4A3F85) else Color(0xFFCDBDF5)),
+                        .background(if (isDark) Color(0xFF3C3860) else Color(0xFFCDBDF5)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("\u201C", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = indigo, modifier = Modifier.padding(top = 6.dp))
@@ -546,7 +546,7 @@ fun TypingTestScreen(
                     .weight(1f)
                     .height(16.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (isDark) Color(0xFF3A2F66) else Color(0xFFD9CCF8))
+                    .background(if (isDark) Color(0xFF2E2A40) else Color(0xFFD9CCF8))
             ) {
                 Box(
                     modifier = Modifier
@@ -677,7 +677,7 @@ private fun StatItem(
                 .size(38.dp)
                 .shadow(4.dp, CircleShape, ambientColor = p.glow.copy(alpha = 0.3f), spotColor = p.glow.copy(alpha = 0.3f))
                 .clip(CircleShape)
-                .background(if (p.dark) Color(0xFF2E2560) else Color.White),
+                .background(if (p.dark) Color(0xFF262338) else Color.White),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
@@ -706,7 +706,7 @@ private fun StatDivider(p: HomePalette) {
         modifier = Modifier
             .width(1.dp)
             .height(40.dp)
-            .background(if (p.dark) Color(0xFF3A2F66) else Color(0xFFD3C5F5))
+            .background(if (p.dark) Color(0xFF2E2A40) else Color(0xFFD3C5F5))
     )
 }
 
@@ -724,7 +724,7 @@ private fun RoundIconLabel(
                 .shadow(8.dp, CircleShape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
                 .clip(CircleShape)
                 .background(
-                    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                     else Brush.verticalGradient(listOf(Color.White, Color(0xFFEAE0FF)))
                 )
                 .border(1.5.dp, if (p.dark) SolidColor(p.cardBorder) else GlossyWhite, CircleShape)
