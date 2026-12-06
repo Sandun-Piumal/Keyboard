@@ -217,7 +217,7 @@ fun ProfileScreen(
                     .shadow(8.dp, CircleShape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
                     .clip(CircleShape)
                     .background(
-                        if (isDark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                        if (isDark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                         else Brush.verticalGradient(listOf(Color.White, Color(0xFFEAE0FF)))
                     )
                     .border(1.5.dp, if (isDark) SolidColor(p.cardBorder) else GlossyWhite, CircleShape)
@@ -279,7 +279,7 @@ fun ProfileScreen(
                     .glassCard(p, radius = 28, elevation = 10)
                     .background(
                         Brush.linearGradient(
-                            if (isDark) listOf(Color(0x332A1F5C), Color(0x33513A9A))
+                            if (isDark) listOf(Color(0x33231B45), Color(0x33513A9A))
                             else listOf(Color(0x66DCCBFF), Color(0x66F3EBFF))
                         )
                     )
@@ -402,7 +402,7 @@ fun ProfileScreen(
                         .fillMaxWidth()
                         .shadow(4.dp, stripShape, ambientColor = p.glow.copy(alpha = 0.25f), spotColor = p.glow.copy(alpha = 0.25f))
                         .clip(stripShape)
-                        .background(if (isDark) Color(0xFF2A2352) else Color.White.copy(alpha = 0.92f))
+                        .background(if (isDark) Color(0xFF221F32) else Color.White.copy(alpha = 0.92f))
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -467,7 +467,7 @@ fun ProfileScreen(
                     modifier = Modifier
                         .width(1.dp)
                         .height(42.dp)
-                        .background(if (isDark) Color(0xFF3A2F66) else Color(0xFFDCD0F6))
+                        .background(if (isDark) Color(0xFF2E2A40) else Color(0xFFDCD0F6))
                 )
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -483,7 +483,7 @@ fun ProfileScreen(
                             .fillMaxWidth()
                             .height(8.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (isDark) Color(0xFF3A2F66) else Color(0xFFD9CCF8))
+                            .background(if (isDark) Color(0xFF2E2A40) else Color(0xFFD9CCF8))
                     ) {
                         Box(
                             modifier = Modifier
@@ -597,7 +597,7 @@ fun ProfileScreen(
                     icon = Icons.Filled.Keyboard, iconColor = p.iconIndigo,
                     fillLight = listOf(Color(0xFFEFE6FF), Color(0xFFDCCCFB)),
                     fillDark = listOf(Color(0xFF332A63), Color(0xFF2A2252)),
-                    labelColor = if (isDark) Color(0xFFCFC8F2) else Color(0xFF4F3FA0),
+                    labelColor = if (isDark) Color(0xFFCBC8E0) else Color(0xFF4F3FA0),
                     value = formatWithCommas(totalCharacters), label = "Total Typed"
                 )
                 ActivityStat(
@@ -688,7 +688,7 @@ private fun StatRule(p: HomePalette) {
         modifier = Modifier
             .width(1.dp)
             .height(44.dp)
-            .background(if (p.dark) Color(0xFF3A2F66) else Color(0xFFE2D8F8))
+            .background(if (p.dark) Color(0xFF2E2A40) else Color(0xFFE2D8F8))
     )
 }
 
@@ -797,7 +797,7 @@ private fun MedalCard(
                 .clip(RoundedCornerShape(50))
                 .background(
                     if (earned) EarnedPink.copy(alpha = 0.16f)
-                    else if (p.dark) Color(0xFF3A2F66) else Color(0xFFE6DCFB)
+                    else if (p.dark) Color(0xFF2E2A40) else Color(0xFFE6DCFB)
                 )
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -846,7 +846,7 @@ private fun ActivityStat(
                 .size(40.dp)
                 .shadow(4.dp, RoundedCornerShape(13.dp), ambientColor = iconColor.copy(alpha = 0.3f), spotColor = iconColor.copy(alpha = 0.3f))
                 .clip(RoundedCornerShape(13.dp))
-                .background(if (p.dark) Color(0xFF2A2352) else Color.White.copy(alpha = 0.95f)),
+                .background(if (p.dark) Color(0xFF221F32) else Color.White.copy(alpha = 0.95f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(24.dp))
