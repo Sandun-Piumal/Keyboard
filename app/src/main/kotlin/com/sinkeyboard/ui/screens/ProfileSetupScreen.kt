@@ -202,7 +202,7 @@ fun ProfileSetupScreen(
                             .shadow(8.dp, CircleShape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
                             .clip(CircleShape)
                             .background(
-                                if (isDark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                                if (isDark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                                 else Brush.verticalGradient(listOf(Color.White, Color(0xFFEAE0FF)))
                             )
                             .border(1.5.dp, if (isDark) SolidColor(p.cardBorder) else GlossyWhite, CircleShape)
@@ -487,7 +487,7 @@ private fun GlassTextField(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(if (p.dark) Color(0xFF3A2F66) else Color(0xFFE9E0FC)),
+                .background(if (p.dark) Color(0xFF2E2A40) else Color(0xFFE9E0FC)),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.Person, null, tint = p.iconIndigo, modifier = Modifier.size(20.dp))
