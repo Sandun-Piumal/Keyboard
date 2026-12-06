@@ -310,7 +310,7 @@ private fun ThemeTile(
             .clip(shape)
             .background(
                 if (selected) Brush.verticalGradient(listOf(Color(0xFF5A2BD8), Color(0xFF34128F)))
-                else SolidColor(if (p.dark) Color(0xFF241C4A) else Color.White)
+                else SolidColor(if (p.dark) Color(0xFF1F1C2E) else Color.White)
             )
             .clickable { onSelect(mode) },
         contentAlignment = Alignment.Center
