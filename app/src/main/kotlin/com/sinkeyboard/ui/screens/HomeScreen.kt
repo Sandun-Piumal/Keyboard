@@ -197,7 +197,7 @@ fun AppHeader(
                         .clip(CircleShape)
                         .background(
                             if (medalBg != null) SolidColor(medalBg)
-                            else if (dark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                            else if (dark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                             else Brush.verticalGradient(listOf(Color.White, Color(0xFFEAE0FF)))
                         )
                         .border(1.5.dp, if (dark) SolidColor(p.cardBorder) else GlossyWhite, CircleShape)
@@ -275,11 +275,11 @@ internal class HomePalette(
 
 internal fun homePalette(dark: Boolean) = if (dark) HomePalette(
     dark = true,
-    title = Color(0xFFF2EEFF), body = Color(0xFFCFC8F2), sub = Color(0xFFA9A4D0),
-    card = Color(0xE61E1840), cardBorder = Color(0xFF3A2F66),
-    heroGradient = listOf(Color(0xFF2A1F5C), Color(0xFF2B1B52), Color(0xFF1F1648)),
-    testGradient = listOf(Color(0xFF2A2060), Color(0xFF2E1D56), Color(0xFF211850)),
-    chipBg = Color(0xFF3A2F66), chipText = Color(0xFFD7C8FF),
+    title = Color(0xFFF2EEFF), body = Color(0xFFCBC8E0), sub = Color(0xFFA7A5BE),
+    card = Color(0xE617151F), cardBorder = Color(0xFF2E2A40),
+    heroGradient = listOf(Color(0xFF231B45), Color(0xFF20173D), Color(0xFF181233)),
+    testGradient = listOf(Color(0xFF241B4A), Color(0xFF261A45), Color(0xFF1B1440)),
+    chipBg = Color(0xFF2E2A40), chipText = Color(0xFFD7C8FF),
     blue = Color(0xFF8FA0FF), purple = Color(0xFFC09BFF),
     iconIndigo = Color(0xFFB093FF), iconRed = Color(0xFFFF7B7E),
     glow = Color(0xFF000000)
@@ -573,7 +573,7 @@ private fun TestTypingCard(p: HomePalette, onStartTest: () -> Unit) {
 
 @Composable
 private fun FeatureGrid(p: HomePalette) {
-    val divider = if (p.dark) Color(0xFF3A2F66) else Color(0xFFD9CCF7)
+    val divider = if (p.dark) Color(0xFF2E2A40) else Color(0xFFD9CCF7)
     Column(
         modifier = Modifier
             .padding(top = 20.dp)
@@ -640,7 +640,7 @@ private fun FeatureItem(p: HomePalette, f: FeatureSpec, modifier: Modifier) {
                 .shadow(6.dp, CircleShape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
                 .clip(CircleShape)
                 .background(
-                    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                     else Brush.verticalGradient(listOf(Color.White, Color(0xFFEFE7FF)))
                 )
                 .border(1.dp, if (p.dark) SolidColor(p.cardBorder) else GlossyWhite, CircleShape),
@@ -787,7 +787,7 @@ fun SinKeyBottomBar(selectedIndex: Int, onSelect: (Int) -> Unit) {
                         Modifier
                             .width(1.dp)
                             .height(30.dp)
-                            .background(if (dark) Color(0xFF3A2F66) else Color(0xFFD3C5F5))
+                            .background(if (dark) Color(0xFF2E2A40) else Color(0xFFD3C5F5))
                     )
                 }
                 val selected = index == selectedIndex
