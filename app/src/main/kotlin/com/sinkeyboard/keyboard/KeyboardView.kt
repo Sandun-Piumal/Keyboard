@@ -72,6 +72,8 @@ import com.sinkeyboard.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -703,6 +705,40 @@ private fun keyboardColorsBase(showKeyBorders: Boolean, isDark: Boolean): Keyboa
  * back by the real screenWidthDp preserves the original look on baseline-
  * width phones exactly, while scaling proportionally up/down elsewhere.
  */
+// Key spacing / key font size (Settings > Keyboard height). The defaults are
+// exactly the values that were hard-coded before, so nothing changes until the
+// user moves a slider. Provided once at the top of KeyboardView.
+internal val LocalKeyGapH = compositionLocalOf { 6.dp }
+internal val LocalKeyGapV = compositionLocalOf { 3.dp }
+internal val LocalKeyFontScale = compositionLocalOf { 1f }
+
+/** Steps 0..4: Tight, Compact, Normal (default), Wide, Extra: horizontal gap between keys. */
+private fun stepToKeyGapH(step: Float): Dp = when (Math.round(step).coerceIn(0, 4)) {
+    0 -> 2.dp
+    1 -> 4.dp
+    2 -> 6.dp
+    3 -> 8.dp
+    else -> 10.dp
+}
+
+/** Same steps: vertical padding above and below each key row (row gap = 2x). */
+private fun stepToKeyGapV(step: Float): Dp = when (Math.round(step).coerceIn(0, 4)) {
+    0 -> 1.dp
+    1 -> 2.dp
+    2 -> 3.dp
+    3 -> 4.5f.dp
+    else -> 6.dp
+}
+
+/** Steps 0..4: 0.85x, 0.92x, 1.0x (default), 1.1x, 1.2x: key label size multiplier. */
+private fun stepToKeyFontScale(step: Float): Float = when (Math.round(step).coerceIn(0, 4)) {
+    0 -> 0.85f
+    1 -> 0.92f
+    2 -> 1.0f
+    3 -> 1.1f
+    else -> 1.2f
+}
+
 private fun stepToKeyHeight(step: Float, screenWidthDp: Int): Dp {
     val baseWidthDp = 360f
     val scale = (screenWidthDp / baseWidthDp).coerceIn(0.75f, 1.35f)
@@ -752,6 +788,9 @@ private sealed class StickerEditDecodeResult {
 internal fun KeyboardView(
     currentLanguage: String,
     keyboardHeight: Float = 0f,
+    // Settings > Keyboard height: steps 0..4, 2 = Normal / 1.0x (today's look).
+    keySpacing: Float = 2f,
+    keyFontScale: Float = 2f,
     bottomSpaceEnabled: Boolean = true,
     bottomSpaceSize: Float = 0f,
     showKeyBorders: Boolean = true,
@@ -917,6 +956,11 @@ internal fun KeyboardView(
     previewKeyOpacity: Float? = null,
     previewShowKeyBorders: Boolean? = null
 ) {
+    CompositionLocalProvider(
+        LocalKeyGapH provides stepToKeyGapH(keySpacing),
+        LocalKeyGapV provides stepToKeyGapV(keySpacing),
+        LocalKeyFontScale provides stepToKeyFontScale(keyFontScale)
+    ) {
     // Read ahead of `colors` below (moved up from where these used to live,
     // further down this function) because keyboardColors() now needs the
     // palette/effect/custom-background prefs to build the right
@@ -1920,6 +1964,8 @@ internal fun KeyboardView(
             LangTooltip(currentLanguage = currentLanguage)
         }
     }
+
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1987,8 +2033,8 @@ internal fun MainKeyboardKeys(
             showSinhalaHints = showSinhalaHints,
             onKey = { onKey(it); if (shift && !shiftLocked) onShiftStateChange(SinKeyInputMethodService.ShiftState.OFF) })
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+            horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
         ) {
             // Double-tap = LOCKED, single tap = toggle ONE_SHOT
             ShiftKey(weight = 1.4f, active = shift, locked = shiftLocked,
@@ -2029,8 +2075,8 @@ internal fun MainKeyboardKeys(
             ) { onKey("BACKSPACE") }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+            horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SymbolsKey(weight = 1.8f, keyHeight = keyHeight, colors = colors, keyShape = keyShape,
@@ -3121,8 +3167,8 @@ private fun NumberedKeyRow(
     onKey: (String) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+        horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
     ) {
         keys.forEachIndexed { index, k ->
             val display = if (shift) k.uppercase() else k
@@ -3155,8 +3201,8 @@ private fun KeyRow(
     onKey: (String) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+        horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
     ) {
         Box(modifier = Modifier.weight(0.5f))
         keys.forEach { k ->
@@ -3181,18 +3227,21 @@ private fun KeyRow(
 // Bug 3 Fix: Key label font sizes were hardcoded to 22sp regardless of the
 // keyboard height setting. Small keys (42dp) look cramped at 22sp and large
 // keys (62dp) have too much empty space. Scale font proportionally to keyHeight.
+@Composable
 private fun keyLabelFontSize(keyHeight: Dp): androidx.compose.ui.unit.TextUnit =
-    (keyHeight.value * 0.50f).sp   // ~21sp @ 42dp, ~24sp @ 48dp, ~27sp @ 54dp, ~31sp @ 62dp
+    (keyHeight.value * 0.50f * LocalKeyFontScale.current).sp   // ~21sp @ 42dp, ~24sp @ 48dp, ~27sp @ 54dp, ~31sp @ 62dp
 
 /** Sinhala corner hint: a touch smaller than the number hint, so it never reaches the centre letter. */
+@Composable
 private fun keyHintFontSize(keyHeight: Dp): androidx.compose.ui.unit.TextUnit =
-    (keyHeight.value * 0.21f).sp
+    (keyHeight.value * 0.21f * LocalKeyFontScale.current).sp
 
 /** How far to nudge the centre letter down on keys that carry a Sinhala hint. */
 private fun keyLabelDyWithHint(keyHeight: Dp): Dp = (keyHeight.value * 0.09f).dp
 
+@Composable
 private fun keyNumberFontSize(keyHeight: Dp): androidx.compose.ui.unit.TextUnit =
-    (keyHeight.value * 0.25f).sp   // ~10sp @ 42dp, ~12sp @ 48dp, ~15sp @ 62dp
+    (keyHeight.value * 0.25f * LocalKeyFontScale.current).sp   // ~10sp @ 42dp, ~12sp @ 48dp, ~15sp @ 62dp
 
 /**
  * Animates a quick "bump" scale for key-press feedback: snaps down fast on press,
@@ -4589,8 +4638,8 @@ private fun SymbolsKeyboardView(
         ) {
             // Row 1: numbers / shift-symbols
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+                horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
             ) {
                 row1.forEach { ch ->
                     LetterKey(label = ch, weight = 1f, keyHeight = keyHeight,
@@ -4600,8 +4649,8 @@ private fun SymbolsKeyboardView(
 
             // Row 2: symbols
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+                horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
             ) {
                 row2.forEach { ch ->
                     LetterKey(label = ch, weight = 1f, keyHeight = keyHeight,
@@ -4611,8 +4660,8 @@ private fun SymbolsKeyboardView(
 
             // Row 3: shift-toggle + symbols + backspace
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+                horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
             ) {
                 // <\> shift key  (ic_back_to_symbols drawable)
                 Box(
@@ -4642,8 +4691,8 @@ private fun SymbolsKeyboardView(
             // Bottom row  (row_symbols_bottom.xml)
             // toLatinFromSymbolsKeyStyle | comma | toEmojiKeyStyle | space | toNumpadKeyStyle | . | enter
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+                horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // ABC  (toLatinFromSymbolsKeyStyle)
@@ -4733,8 +4782,8 @@ private fun NumberPadView(
     ) {
         // Row 1: 1  2  3  │ ABC
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+                horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
             ) {
                 NumpadDigitKey("1", keyHeight, colors, keyShape) { onKey("1") }
                 NumpadDigitKey("2", keyHeight, colors, keyShape) { onKey("2") }
@@ -4759,8 +4808,8 @@ private fun NumberPadView(
 
             // Row 2: 4  5  6  │ ,
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+                horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
             ) {
                 NumpadDigitKey("4", keyHeight, colors, keyShape) { onKey("4") }
                 NumpadDigitKey("5", keyHeight, colors, keyShape) { onKey("5") }
@@ -4785,8 +4834,8 @@ private fun NumberPadView(
 
             // Row 3: 7  8  9  │ ⌫
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+                horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current)
             ) {
                 NumpadDigitKey("7", keyHeight, colors, keyShape) { onKey("7") }
                 NumpadDigitKey("8", keyHeight, colors, keyShape) { onKey("8") }
@@ -4799,8 +4848,8 @@ private fun NumberPadView(
 
             // Row 4: .  0  _  │ Enter (green)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalKeyGapV.current),
+                horizontalArrangement = Arrangement.spacedBy(LocalKeyGapH.current),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // . (decimal / period)
