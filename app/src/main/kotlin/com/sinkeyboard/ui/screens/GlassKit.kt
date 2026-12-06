@@ -73,7 +73,7 @@ internal fun GlassTopBar(p: HomePalette, title: String, onBack: () -> Unit) {
                 .shadow(8.dp, CircleShape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
                 .clip(CircleShape)
                 .background(
-                    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                    if (p.dark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                     else Brush.verticalGradient(listOf(Color.White, Color(0xFFEAE0FF)))
                 )
                 .border(1.5.dp, if (p.dark) SolidColor(p.cardBorder) else GlossyWhite, CircleShape)
@@ -114,8 +114,8 @@ internal fun GlassSwitch(p: HomePalette, checked: Boolean, onChange: (Boolean) -
             checkedTrackColor = Indigo,
             checkedBorderColor = Color.Transparent,
             uncheckedThumbColor = Color.White,
-            uncheckedTrackColor = if (p.dark) Color(0xFF2E2560) else Color(0xFFE6DCFB),
-            uncheckedBorderColor = if (p.dark) Color(0xFF4A3F85) else Color(0xFFC9B8F3)
+            uncheckedTrackColor = if (p.dark) Color(0xFF262338) else Color(0xFFE6DCFB),
+            uncheckedBorderColor = if (p.dark) Color(0xFF3C3860) else Color(0xFFC9B8F3)
         )
     )
 }
@@ -124,9 +124,9 @@ internal fun GlassSwitch(p: HomePalette, checked: Boolean, onChange: (Boolean) -
 internal fun glassSliderColors(p: HomePalette): SliderColors = SliderDefaults.colors(
     thumbColor = Indigo,
     activeTrackColor = Indigo,
-    inactiveTrackColor = if (p.dark) Color(0xFF3A2F66) else Color(0xFFDCD0F6),
+    inactiveTrackColor = if (p.dark) Color(0xFF2E2A40) else Color(0xFFDCD0F6),
     activeTickColor = Color.White.copy(alpha = 0.6f),
-    inactiveTickColor = if (p.dark) Color(0xFF5A4D96) else Color(0xFFBFA9F0)
+    inactiveTickColor = if (p.dark) Color(0xFF4A4670) else Color(0xFFBFA9F0)
 )
 
 /** Glossy rounded icon tile used at the start of every settings row. */
@@ -139,7 +139,7 @@ internal fun IconTile(p: HomePalette, glyph: String, size: Int = 46, fontSize: I
             .shadow(5.dp, shape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
             .clip(shape)
             .background(
-                if (p.dark) Brush.verticalGradient(listOf(Color(0xFF2E2560), Color(0xFF211A48)))
+                if (p.dark) Brush.verticalGradient(listOf(Color(0xFF262338), Color(0xFF1B1928)))
                 else Brush.verticalGradient(listOf(Color(0xFFF6F1FF), Color(0xFFE4D8FD)))
             )
             .border(1.dp, if (p.dark) SolidColor(p.cardBorder) else GlossyWhite, shape),
@@ -189,7 +189,7 @@ internal fun SettingRow(
 @Composable
 internal fun GlassDivider(p: HomePalette, startPadding: Int = 74) {
     HorizontalDivider(
-        color = if (p.dark) Color(0xFF3A2F66) else Color(0xFFDCD0F6),
+        color = if (p.dark) Color(0xFF2E2A40) else Color(0xFFDCD0F6),
         modifier = Modifier.padding(start = startPadding.dp, end = 16.dp)
     )
 }
@@ -281,7 +281,7 @@ internal fun GlassAlertDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(26.dp),
-        containerColor = if (p.dark) Color(0xFF1E1840) else Color(0xFFFCFBFE),
+        containerColor = if (p.dark) Color(0xFF17151F) else Color(0xFFFCFBFE),
         titleContentColor = p.title,
         textContentColor = p.body,
         title = { Text(title, fontWeight = FontWeight.ExtraBold) },
