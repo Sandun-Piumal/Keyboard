@@ -1116,6 +1116,8 @@ class SinKeyInputMethodService : InputMethodService() {
                     com.sinkeyboard.data.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
                 }
                 val keyboardHeight by prefs.keyboardHeight.collectAsState(initial = 0f)
+                val keySpacing by prefs.keySpacing.collectAsState(initial = 2f)
+                val keyFontScale by prefs.keyFontScale.collectAsState(initial = 2f)
                 val bottomSpaceEnabled by prefs.bottomSpaceEnabled.collectAsState(initial = true)
                 val bottomSpaceSize by prefs.bottomSpaceSize.collectAsState(initial = 0f)
                 val showKeyBorders by prefs.showKeyBorders.collectAsState(initial = true)
@@ -1209,6 +1211,8 @@ class SinKeyInputMethodService : InputMethodService() {
                     KeyboardView(
                         currentLanguage = currentLanguage.value,
                         keyboardHeight = keyboardHeight,
+                        keySpacing = keySpacing,
+                        keyFontScale = keyFontScale,
                         bottomSpaceEnabled = bottomSpaceEnabled,
                         bottomSpaceSize = bottomSpaceSize,
                         showKeyBorders = showKeyBorders,
