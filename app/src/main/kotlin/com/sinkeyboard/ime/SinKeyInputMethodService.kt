@@ -53,6 +53,12 @@ private const val MAX_CLIPBOARD_WORDS_PER_COPY = 12
 // before auto-hiding itself — see registerClipboardListener.
 private const val COPY_PREVIEW_TIMEOUT_MS = 60_000L
 
+// Words for "Reply" in the hint of WhatsApp's status reply bar (lower-case).
+private val STATUS_REPLY_HINTS = listOf(
+    "reply", "පිළිතුරු", "පිලිතුරු", "பதில்", "जवाब", "उत्तर", "responder", "répondre",
+    "antworten", "rispondi", "balas", "yanıtla", "ответ", "رد", "답장", "返信", "回复", "回覆"
+)
+
 /**
  * The keyboard engine itself. Android binds this service whenever SinKey is
  * the active input method; [onCreateInputView] returns the Compose UI that
@@ -347,7 +353,7 @@ class SinKeyInputMethodService : InputMethodService() {
     private var emailChipShowing = false
     // "Download this status" card (WhatsApp / WhatsApp Business): shown in the
     // toolbar slot, like the just-copied preview, when you tap the reply box of
-    // a status you viewed in the last ~45 s and have allowed its folder.
+    // a status you viewed in the last ~10 min and have allowed its folder.
     private val statusOffer = mutableStateOf<com.sinkeyboard.data.status.StatusSaver.OfferUi?>(null)
     private var statusOfferJob: kotlinx.coroutines.Job? = null
     private var statusHideJob: kotlinx.coroutines.Job? = null
@@ -788,22 +794,47 @@ class SinKeyInputMethodService : InputMethodService() {
      * almost immediately by the old timer still running.
      */
     // ── "Download this status" ───────────────────────────────────────────────
+    /**
+     * WhatsApp uses the same kind of text box for chats, search, etc., so the
+     * package name alone is not enough. The status reply bar is the one whose
+     * hint says "Reply" (the chat box says "Message"), so we check the hint.
+     */
+    private fun isStatusReplyField(info: EditorInfo?): Boolean {
+        val hint = info?.hintText?.toString()?.trim()?.lowercase().orEmpty()
+        android.util.Log.d("SinKeyStatus", "field hint='$hint' id=${info?.fieldId} imeOptions=${info?.imeOptions}")
+        if (hint.isEmpty()) return false
+        return STATUS_REPLY_HINTS.any { hint.contains(it) }
+    }
+
     private fun maybeOfferStatus(info: EditorInfo?) {
         val pkg = info?.packageName
-        val tree = when (pkg) {
-            com.sinkeyboard.data.status.StatusSaver.PKG_WHATSAPP -> cachedStatusTreeWa
-            com.sinkeyboard.data.status.StatusSaver.PKG_BUSINESS -> cachedStatusTreeBiz
-            else -> ""
-        }
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
-            !cachedStatusSaverEnabled || secureInput || tree.isBlank()
+        val isWa = pkg == com.sinkeyboard.data.status.StatusSaver.PKG_WHATSAPP
+        val isBiz = pkg == com.sinkeyboard.data.status.StatusSaver.PKG_BUSINESS
+        if (!(isWa || isBiz) ||
+            android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
+            secureInput ||
+            !isStatusReplyField(info)
         ) {
             hideStatusOffer()
             return
         }
         statusOfferJob?.cancel()
         statusOfferJob = serviceScope.launch {
-            val offer = com.sinkeyboard.data.status.StatusSaver.newestRecent(this@SinKeyInputMethodService, tree)
+            // Read the settings fresh: the cached copies are filled by background
+            // collectors and can still be empty right after the keyboard process starts.
+            val enabled = prefs.statusSaverEnabled.first()
+            val tree = if (isWa) prefs.statusTreeWa.first() else prefs.statusTreeBiz.first()
+            if (!enabled || tree.isBlank()) {
+                statusOffer.value = null
+                return@launch
+            }
+            // The status file can show up a moment after the reply box opens: retry briefly.
+            var offer: com.sinkeyboard.data.status.StatusSaver.Offer? = null
+            for (attempt in 0 until 4) {
+                offer = com.sinkeyboard.data.status.StatusSaver.newestRecent(this@SinKeyInputMethodService, tree)
+                if (offer != null) break
+                delay(500)
+            }
             if (offer == null || offer.key in handledStatusKeys) {
                 statusOffer.value = null
                 return@launch
