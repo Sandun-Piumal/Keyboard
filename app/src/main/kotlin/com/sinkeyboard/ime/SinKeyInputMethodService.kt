@@ -53,10 +53,6 @@ private const val MAX_CLIPBOARD_WORDS_PER_COPY = 12
 // before auto-hiding itself — see registerClipboardListener.
 private const val COPY_PREVIEW_TIMEOUT_MS = 60_000L
 
-// A status card is only re-offered for this long after it first appeared, so
-// opening the keyboard somewhere else later doesn't bring it back.
-private const val STATUS_RESHOW_WINDOW_MS = 90_000L
-
 /**
  * The keyboard engine itself. Android binds this service whenever SinKey is
  * the active input method; [onCreateInputView] returns the Compose UI that
@@ -349,14 +345,11 @@ class SinKeyInputMethodService : InputMethodService() {
     // sole thing in the suggestion strip.
     private var cachedSavedEmail = ""
     private var emailChipShowing = false
-    // "Download this status" card (WhatsApp / WhatsApp Business): shown in the
-    // toolbar slot, like the just-copied preview, when you tap the reply box of
-    // a status you viewed in the last ~10 min and have allowed its folder.
-    private val statusOffer = mutableStateOf<com.sinkeyboard.data.status.StatusSaver.OfferUi?>(null)
-    private var statusOfferJob: kotlinx.coroutines.Job? = null
-    private var statusHideJob: kotlinx.coroutines.Job? = null
-    private val statusFirstShown = HashMap<String, Long>()   // key -> when its card first appeared
-    private val handledStatusKeys = HashSet<String>()      // saved or dismissed: never offer again
+    // "Download status" toolbar button (WhatsApp / WhatsApp Business): non-null (= the
+    // WhatsApp package) while a status reply box is focused and the status folder
+    // has been allowed. Tapping it opens Board.STATUS, the grid of statuses.
+    private val statusButtonPkg = mutableStateOf<String?>(null)
+    private var statusCheckJob: kotlinx.coroutines.Job? = null
     private var cachedStatusSaverEnabled = false
     private var cachedStatusTreeWa = ""
     private var cachedStatusTreeBiz = ""
@@ -826,85 +819,27 @@ class SinKeyInputMethodService : InputMethodService() {
         val pkg = info?.packageName
         val isWa = pkg == com.sinkeyboard.data.status.StatusSaver.PKG_WHATSAPP
         val isBiz = pkg == com.sinkeyboard.data.status.StatusSaver.PKG_BUSINESS
+        statusCheckJob?.cancel()
         if (!(isWa || isBiz) ||
             android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
             secureInput ||
             !isStatusReplyField(info)
         ) {
-            hideStatusOffer()
+            statusButtonPkg.value = null
             return
         }
-        statusOfferJob?.cancel()
-        statusOfferJob = serviceScope.launch {
+        statusCheckJob = serviceScope.launch {
             // Read the settings fresh: the cached copies are filled by background
             // collectors and can still be empty right after the keyboard process starts.
             val enabled = prefs.statusSaverEnabled.first()
             val tree = if (isWa) prefs.statusTreeWa.first() else prefs.statusTreeBiz.first()
-            if (!enabled || tree.isBlank()) {
-                statusOffer.value = null
-                return@launch
-            }
-            // The next status in a row is often still downloading when you tap Reply,
-            // so keep looking for ~30 s and swap the card to the newest unhandled one.
-            val deadline = android.os.SystemClock.elapsedRealtime() + 30_000L
-            while (true) {
-                val now = System.currentTimeMillis()
-                val offer = com.sinkeyboard.data.status.StatusSaver.newestRecent(
-                    this@SinKeyInputMethodService, tree,
-                    skip = { key ->
-                        key in handledStatusKeys ||
-                            (statusFirstShown[key]?.let { now - it > STATUS_RESHOW_WINDOW_MS } == true)
-                    }
-                )
-                val showing = statusOffer.value
-                if (offer != null && showing?.offer?.key != offer.key && showing?.phase != 1 && showing?.phase != 2) {
-                    val thumb = com.sinkeyboard.data.status.StatusSaver.thumbnail(this@SinKeyInputMethodService, offer)
-                    statusFirstShown.getOrPut(offer.key) { now }
-                    statusOffer.value = com.sinkeyboard.data.status.StatusSaver.OfferUi(offer, thumb, 0)
-                    statusHideJob?.cancel()
-                    statusHideJob = serviceScope.launch {
-                        delay(COPY_PREVIEW_TIMEOUT_MS)
-                        if (statusOffer.value?.phase != 1) statusOffer.value = null
-                    }
-                }
-                if (android.os.SystemClock.elapsedRealtime() >= deadline) break
-                delay(1000)
-            }
+            statusButtonPkg.value = if (enabled && tree.isNotBlank()) pkg else null
         }
     }
 
     private fun hideStatusOffer() {
-        statusOfferJob?.cancel()
-        statusHideJob?.cancel()
-        statusOffer.value = null
-    }
-
-    /** X on the card: never offer this exact status again. */
-    private fun dismissStatusOffer() {
-        statusOffer.value?.let { handledStatusKeys.add(it.offer.key) }
-        hideStatusOffer()
-    }
-
-    private fun saveStatusOffer() {
-        val ui = statusOffer.value ?: return
-        if (ui.phase == 1 || ui.phase == 2) return
-        statusOffer.value = ui.copy(phase = 1)
-        serviceScope.launch {
-            val ok = com.sinkeyboard.data.status.StatusSaver.saveToGallery(this@SinKeyInputMethodService, ui.offer)
-            if (statusOffer.value?.offer?.key == ui.offer.key) {
-                statusOffer.value = statusOffer.value?.copy(phase = if (ok) 2 else 3)
-            }
-            if (ok) handledStatusKeys.add(ui.offer.key)
-            android.widget.Toast.makeText(
-                this@SinKeyInputMethodService,
-                if (ok) "Saved to gallery" else "Couldn't save this status",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
-            delay(if (ok) 1500L else 2000L)
-            if (statusOffer.value?.offer?.key == ui.offer.key) {
-                statusOffer.value = if (ok) null else statusOffer.value?.copy(phase = 0)
-            }
-        }
+        statusCheckJob?.cancel()
+        statusButtonPkg.value = null
     }
 
     private fun showCopyPreview(text: String) {
@@ -1354,9 +1289,7 @@ class SinKeyInputMethodService : InputMethodService() {
                         hiddenMessageDecodedText = hiddenMessageDecodedText.value,
                         onDismissHiddenMessageBanner = { hiddenMessageDecodedText.value = null },
                         justCopiedText = justCopiedText.value,
-                        statusOffer = statusOffer.value,
-                        onStatusSave = { saveStatusOffer() },
-                        onStatusDismiss = { dismissStatusOffer() },
+                        statusButtonPkg = statusButtonPkg.value,
                         onDismissCopyPreview = { hideCopyPreview() },
                         onCopyPreviewPaste = { text ->
                             hideCopyPreview()
