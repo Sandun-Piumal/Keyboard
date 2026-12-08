@@ -48,7 +48,7 @@ fun StatusSaverScreen(
             SettingRow(
                 p, glyph = "⬇️",
                 title = "Download this status",
-                subtitle = if (supported) "Show a save card in the keyboard after you view a status"
+                subtitle = if (supported) "Show a \"Download status\" button when you reply to a status"
                 else "Needs Android 11 or newer",
                 last = true
             ) {
@@ -103,8 +103,8 @@ fun StatusSaverScreen(
                     "2. Tap Allow. In the picker, the .Statuses folder should already be open - " +
                     "tap \"Use this folder\", then \"Allow\". If it isn't, go to Android > media > " +
                     "com.whatsapp > WhatsApp > Media > .Statuses.\n" +
-                    "3. Next time, tap the reply box under a status you've just viewed and the " +
-                    "\"Download this status\" card appears in the keyboard.",
+                    "3. Next time, tap the reply box under a status, tap \"Download status\" in the " +
+                    "keyboard and pick the status you want from the list.",
                 fontSize = 12.sp,
                 color = p.sub
             )
