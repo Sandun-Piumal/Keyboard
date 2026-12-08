@@ -53,12 +53,6 @@ private const val MAX_CLIPBOARD_WORDS_PER_COPY = 12
 // before auto-hiding itself — see registerClipboardListener.
 private const val COPY_PREVIEW_TIMEOUT_MS = 60_000L
 
-// Words for "Reply" in the hint of WhatsApp's status reply bar (lower-case).
-private val STATUS_REPLY_HINTS = listOf(
-    "reply", "පිළිතුරු", "පිලිතුරු", "பதில்", "जवाब", "उत्तर", "responder", "répondre",
-    "antworten", "rispondi", "balas", "yanıtla", "ответ", "رد", "답장", "返信", "回复", "回覆"
-)
-
 /**
  * The keyboard engine itself. Android binds this service whenever SinKey is
  * the active input method; [onCreateInputView] returns the Compose UI that
@@ -796,14 +790,14 @@ class SinKeyInputMethodService : InputMethodService() {
     // ── "Download this status" ───────────────────────────────────────────────
     /**
      * WhatsApp uses the same kind of text box for chats, search, etc., so the
-     * package name alone is not enough. The status reply bar is the one whose
-     * hint says "Reply" (the chat box says "Message"), so we check the hint.
+     * package name alone is not enough. The status reply box shows NO hint text
+     * (the chat box says "Message", search says "Search..." and so on), so the
+     * card is only offered for a WhatsApp field whose hint is empty.
      */
     private fun isStatusReplyField(info: EditorInfo?): Boolean {
-        val hint = info?.hintText?.toString()?.trim()?.lowercase().orEmpty()
+        val hint = info?.hintText?.toString()?.trim().orEmpty()
         android.util.Log.d("SinKeyStatus", "field hint='$hint' id=${info?.fieldId} imeOptions=${info?.imeOptions}")
-        if (hint.isEmpty()) return false
-        return STATUS_REPLY_HINTS.any { hint.contains(it) }
+        return hint.isEmpty()
     }
 
     private fun maybeOfferStatus(info: EditorInfo?) {
