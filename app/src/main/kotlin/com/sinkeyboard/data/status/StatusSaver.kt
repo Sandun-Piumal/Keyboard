@@ -13,6 +13,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -31,8 +32,15 @@ object StatusSaver {
     const val PKG_WHATSAPP = "com.whatsapp"
     const val PKG_BUSINESS = "com.whatsapp.w4b"
 
-    /** A status file is only offered if it appeared this recently (i.e. you just viewed it). */
-    const val MAX_AGE_MS = 45_000L
+    /**
+     * A status file is only offered if it appeared this recently (i.e. you just viewed it).
+     * 45 s was too tight: reading a status, then tapping reply, easily takes longer,
+     * and WhatsApp may have fetched the file before you opened it.
+     */
+    const val MAX_AGE_MS = 10 * 60_000L
+
+    /** Tolerated clock skew between the file's timestamp and ours. */
+    private const val CLOCK_SKEW_MS = 10_000L
 
     /** One saveable status, as found in the granted folder. */
     data class Offer(
@@ -111,7 +119,7 @@ object StatusSaver {
                         }
                     }
                 }
-                best?.takeIf { System.currentTimeMillis() - it.modifiedMs in 0..maxAgeMs }
+                best?.takeIf { System.currentTimeMillis() - it.modifiedMs in -CLOCK_SKEW_MS..maxAgeMs }
             } catch (e: Exception) {
                 null
             }
@@ -148,9 +156,17 @@ object StatusSaver {
             }
         }
 
-    /** Copies the status into the gallery. Returns true on success. */
+    /** Copies the status into the gallery. Returns true on success (retries a few times). */
     suspend fun saveToGallery(context: Context, offer: Offer): Boolean = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext false
+        for (attempt in 0 until 3) {
+            if (saveOnce(context, offer)) return@withContext true
+            if (attempt < 2) delay(400)
+        }
+        false
+    }
+
+    private fun saveOnce(context: Context, offer: Offer): Boolean {
         val resolver = context.contentResolver
         val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(offer.mime)
             ?: if (offer.isVideo) "mp4" else "jpg"
@@ -168,18 +184,19 @@ object StatusSaver {
         } else {
             MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
-        val out = try { resolver.insert(collection, values) } catch (e: Exception) { null } ?: return@withContext false
-        try {
+        val out = try { resolver.insert(collection, values) } catch (e: Exception) { null } ?: return false
+        return try {
             val copied = resolver.openOutputStream(out)?.use { os ->
                 resolver.openInputStream(offer.uri)?.use { it.copyTo(os) }
             }
-            if (copied == null) {
-                resolver.delete(out, null, null)
-                return@withContext false
+            if (copied == null || copied <= 0L) {
+                try { resolver.delete(out, null, null) } catch (_: Exception) {}
+                false
+            } else {
+                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                resolver.update(out, done, null, null)
+                true
             }
-            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-            resolver.update(out, done, null, null)
-            true
         } catch (e: Exception) {
             try { resolver.delete(out, null, null) } catch (_: Exception) {}
             false
