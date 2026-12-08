@@ -53,6 +53,10 @@ private const val MAX_CLIPBOARD_WORDS_PER_COPY = 12
 // before auto-hiding itself — see registerClipboardListener.
 private const val COPY_PREVIEW_TIMEOUT_MS = 60_000L
 
+// A status card is only re-offered for this long after it first appeared, so
+// opening the keyboard somewhere else later doesn't bring it back.
+private const val STATUS_RESHOW_WINDOW_MS = 90_000L
+
 /**
  * The keyboard engine itself. Android binds this service whenever SinKey is
  * the active input method; [onCreateInputView] returns the Compose UI that
@@ -351,6 +355,7 @@ class SinKeyInputMethodService : InputMethodService() {
     private val statusOffer = mutableStateOf<com.sinkeyboard.data.status.StatusSaver.OfferUi?>(null)
     private var statusOfferJob: kotlinx.coroutines.Job? = null
     private var statusHideJob: kotlinx.coroutines.Job? = null
+    private val statusFirstShown = HashMap<String, Long>()   // key -> when its card first appeared
     private val handledStatusKeys = HashSet<String>()      // saved or dismissed: never offer again
     private var cachedStatusSaverEnabled = false
     private var cachedStatusTreeWa = ""
@@ -790,14 +795,31 @@ class SinKeyInputMethodService : InputMethodService() {
     // ── "Download this status" ───────────────────────────────────────────────
     /**
      * WhatsApp uses the same kind of text box for chats, search, etc., so the
-     * package name alone is not enough. The status reply box shows NO hint text
-     * (the chat box says "Message", search says "Search..." and so on), so the
-     * card is only offered for a WhatsApp field whose hint is empty.
+     * package name alone is not enough. The status reply box has a recognisable
+     * EditorInfo "fingerprint" (the same one the Desh Keyboard status saver uses):
+     * plain text field, no hint, auto-correct and no-suggestions flags off,
+     * IME_FLAG_NO_FULLSCREEN off, IME action not SEARCH/PREVIOUS, portrait.
+     * Chat boxes, search boxes etc. differ in at least one of these.
      */
     private fun isStatusReplyField(info: EditorInfo?): Boolean {
-        val hint = info?.hintText?.toString()?.trim().orEmpty()
-        android.util.Log.d("SinKeyStatus", "field hint='$hint' id=${info?.fieldId} imeOptions=${info?.imeOptions}")
-        return hint.isEmpty()
+        if (info == null) return false
+        val type = info.inputType
+        val ime = info.imeOptions
+        val hint = info.hintText?.toString()?.trim().orEmpty()
+        val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val ok = portrait &&
+            type != 0 &&
+            (type and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+            (ime and 3) != 3 &&
+            (type and android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT) == 0 &&
+            (type and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0 &&
+            (ime and EditorInfo.IME_FLAG_NO_FULLSCREEN) == 0 &&
+            hint.isEmpty()
+        android.util.Log.d(
+            "SinKeyStatus",
+            "statusReply=$ok type=0x${Integer.toHexString(type)} ime=0x${Integer.toHexString(ime)} hint='$hint' portrait=$portrait"
+        )
+        return ok
     }
 
     private fun maybeOfferStatus(info: EditorInfo?) {
@@ -822,24 +844,31 @@ class SinKeyInputMethodService : InputMethodService() {
                 statusOffer.value = null
                 return@launch
             }
-            // The status file can show up a moment after the reply box opens: retry briefly.
-            var offer: com.sinkeyboard.data.status.StatusSaver.Offer? = null
-            for (attempt in 0 until 4) {
-                offer = com.sinkeyboard.data.status.StatusSaver.newestRecent(this@SinKeyInputMethodService, tree)
-                if (offer != null) break
-                delay(500)
-            }
-            if (offer == null || offer.key in handledStatusKeys) {
-                statusOffer.value = null
-                return@launch
-            }
-            if (statusOffer.value?.offer?.key == offer.key) return@launch   // already showing this one
-            val thumb = com.sinkeyboard.data.status.StatusSaver.thumbnail(this@SinKeyInputMethodService, offer)
-            statusOffer.value = com.sinkeyboard.data.status.StatusSaver.OfferUi(offer, thumb, 0)
-            statusHideJob?.cancel()
-            statusHideJob = serviceScope.launch {
-                delay(COPY_PREVIEW_TIMEOUT_MS)
-                if (statusOffer.value?.phase != 1) statusOffer.value = null
+            // The next status in a row is often still downloading when you tap Reply,
+            // so keep looking for ~30 s and swap the card to the newest unhandled one.
+            val deadline = android.os.SystemClock.elapsedRealtime() + 30_000L
+            while (true) {
+                val now = System.currentTimeMillis()
+                val offer = com.sinkeyboard.data.status.StatusSaver.newestRecent(
+                    this@SinKeyInputMethodService, tree,
+                    skip = { key ->
+                        key in handledStatusKeys ||
+                            (statusFirstShown[key]?.let { now - it > STATUS_RESHOW_WINDOW_MS } == true)
+                    }
+                )
+                val showing = statusOffer.value
+                if (offer != null && showing?.offer?.key != offer.key && showing?.phase != 1 && showing?.phase != 2) {
+                    val thumb = com.sinkeyboard.data.status.StatusSaver.thumbnail(this@SinKeyInputMethodService, offer)
+                    statusFirstShown.getOrPut(offer.key) { now }
+                    statusOffer.value = com.sinkeyboard.data.status.StatusSaver.OfferUi(offer, thumb, 0)
+                    statusHideJob?.cancel()
+                    statusHideJob = serviceScope.launch {
+                        delay(COPY_PREVIEW_TIMEOUT_MS)
+                        if (statusOffer.value?.phase != 1) statusOffer.value = null
+                    }
+                }
+                if (android.os.SystemClock.elapsedRealtime() >= deadline) break
+                delay(1000)
             }
         }
     }
