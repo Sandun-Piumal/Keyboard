@@ -345,6 +345,16 @@ class SinKeyInputMethodService : InputMethodService() {
     // sole thing in the suggestion strip.
     private var cachedSavedEmail = ""
     private var emailChipShowing = false
+    // "Download this status" card (WhatsApp / WhatsApp Business): shown in the
+    // toolbar slot, like the just-copied preview, when you tap the reply box of
+    // a status you viewed in the last ~45 s and have allowed its folder.
+    private val statusOffer = mutableStateOf<com.sinkeyboard.data.status.StatusSaver.OfferUi?>(null)
+    private var statusOfferJob: kotlinx.coroutines.Job? = null
+    private var statusHideJob: kotlinx.coroutines.Job? = null
+    private val handledStatusKeys = HashSet<String>()      // saved or dismissed: never offer again
+    private var cachedStatusSaverEnabled = false
+    private var cachedStatusTreeWa = ""
+    private var cachedStatusTreeBiz = ""
     // Inline autofill chips (Android 11+): views inflated from the system
     // autofill service's suggestions (saved emails / passwords). Shown in the
     // toolbar strip while non-empty; cleared when the field loses focus.
@@ -672,6 +682,9 @@ class SinKeyInputMethodService : InputMethodService() {
         serviceScope.launch {
             prefs.profileEmail.collect { cachedSavedEmail = it }
         }
+        serviceScope.launch { prefs.statusSaverEnabled.collect { cachedStatusSaverEnabled = it } }
+        serviceScope.launch { prefs.statusTreeWa.collect { cachedStatusTreeWa = it } }
+        serviceScope.launch { prefs.statusTreeBiz.collect { cachedStatusTreeBiz = it } }
         serviceScope.launch {
             prefs.quickTextEnabled.collect { cachedQuickTextPref = it }
         }
@@ -774,6 +787,72 @@ class SinKeyInputMethodService : InputMethodService() {
      * COPY_PREVIEW_TIMEOUT_MS window rather than possibly being hidden
      * almost immediately by the old timer still running.
      */
+    // ── "Download this status" ───────────────────────────────────────────────
+    private fun maybeOfferStatus(info: EditorInfo?) {
+        val pkg = info?.packageName
+        val tree = when (pkg) {
+            com.sinkeyboard.data.status.StatusSaver.PKG_WHATSAPP -> cachedStatusTreeWa
+            com.sinkeyboard.data.status.StatusSaver.PKG_BUSINESS -> cachedStatusTreeBiz
+            else -> ""
+        }
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
+            !cachedStatusSaverEnabled || secureInput || tree.isBlank()
+        ) {
+            hideStatusOffer()
+            return
+        }
+        statusOfferJob?.cancel()
+        statusOfferJob = serviceScope.launch {
+            val offer = com.sinkeyboard.data.status.StatusSaver.newestRecent(this@SinKeyInputMethodService, tree)
+            if (offer == null || offer.key in handledStatusKeys) {
+                statusOffer.value = null
+                return@launch
+            }
+            if (statusOffer.value?.offer?.key == offer.key) return@launch   // already showing this one
+            val thumb = com.sinkeyboard.data.status.StatusSaver.thumbnail(this@SinKeyInputMethodService, offer)
+            statusOffer.value = com.sinkeyboard.data.status.StatusSaver.OfferUi(offer, thumb, 0)
+            statusHideJob?.cancel()
+            statusHideJob = serviceScope.launch {
+                delay(COPY_PREVIEW_TIMEOUT_MS)
+                if (statusOffer.value?.phase != 1) statusOffer.value = null
+            }
+        }
+    }
+
+    private fun hideStatusOffer() {
+        statusOfferJob?.cancel()
+        statusHideJob?.cancel()
+        statusOffer.value = null
+    }
+
+    /** X on the card: never offer this exact status again. */
+    private fun dismissStatusOffer() {
+        statusOffer.value?.let { handledStatusKeys.add(it.offer.key) }
+        hideStatusOffer()
+    }
+
+    private fun saveStatusOffer() {
+        val ui = statusOffer.value ?: return
+        if (ui.phase == 1 || ui.phase == 2) return
+        statusOffer.value = ui.copy(phase = 1)
+        serviceScope.launch {
+            val ok = com.sinkeyboard.data.status.StatusSaver.saveToGallery(this@SinKeyInputMethodService, ui.offer)
+            if (statusOffer.value?.offer?.key == ui.offer.key) {
+                statusOffer.value = statusOffer.value?.copy(phase = if (ok) 2 else 3)
+            }
+            if (ok) handledStatusKeys.add(ui.offer.key)
+            android.widget.Toast.makeText(
+                this@SinKeyInputMethodService,
+                if (ok) "Saved to gallery" else "Couldn't save this status",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            delay(if (ok) 1500L else 2000L)
+            if (statusOffer.value?.offer?.key == ui.offer.key) {
+                statusOffer.value = if (ok) null else statusOffer.value?.copy(phase = 0)
+            }
+        }
+    }
+
     private fun showCopyPreview(text: String) {
         justCopiedText.value = text
         copyPreviewHideJob?.cancel()
@@ -1221,6 +1300,9 @@ class SinKeyInputMethodService : InputMethodService() {
                         hiddenMessageDecodedText = hiddenMessageDecodedText.value,
                         onDismissHiddenMessageBanner = { hiddenMessageDecodedText.value = null },
                         justCopiedText = justCopiedText.value,
+                        statusOffer = statusOffer.value,
+                        onStatusSave = { saveStatusOffer() },
+                        onStatusDismiss = { dismissStatusOffer() },
                         onDismissCopyPreview = { hideCopyPreview() },
                         onCopyPreviewPaste = { text ->
                             hideCopyPreview()
@@ -1598,6 +1680,7 @@ class SinKeyInputMethodService : InputMethodService() {
         clearAutocorrectUndoIfAny()
         currentInputTypeState.value = info?.inputType ?: 0
         classifyInputField(info)
+        maybeOfferStatus(info)
         // -1 = "don't know yet" — the very first onUpdateSelection call for
         // this field will just record the real position instead of treating
         // it as a jump (see onUpdateSelection).
@@ -1962,6 +2045,7 @@ class SinKeyInputMethodService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         inlineAutofillViews.value = emptyList()
+        hideStatusOffer()
         super.onFinishInputView(finishingInput)
         android.util.Log.d("SinKeyDebug", "onFinishInputView called, finishingInput=$finishingInput")
         // lifecycle ON_PAUSE is driven by onWindowHidden()
