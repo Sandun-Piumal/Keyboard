@@ -37,7 +37,7 @@ object StatusSaver {
      * 45 s was too tight: reading a status, then tapping reply, easily takes longer,
      * and WhatsApp may have fetched the file before you opened it.
      */
-    const val MAX_AGE_MS = 5 * 60_000L
+    const val MAX_AGE_MS = 3 * 60_000L
 
     /** Tolerated clock skew between the file's timestamp and ours. */
     private const val CLOCK_SKEW_MS = 10_000L
@@ -82,7 +82,12 @@ object StatusSaver {
      * The newest image/video in the granted folder, but only if it is younger
      * than [maxAgeMs]. Null otherwise (nothing viewed lately, or no access).
      */
-    suspend fun newestRecent(context: Context, treeUriString: String, maxAgeMs: Long = MAX_AGE_MS): Offer? =
+    suspend fun newestRecent(
+        context: Context,
+        treeUriString: String,
+        maxAgeMs: Long = MAX_AGE_MS,
+        skip: (String) -> Boolean = { false }
+    ): Offer? =
         withContext(Dispatchers.IO) {
             try {
                 val tree = Uri.parse(treeUriString)
@@ -108,6 +113,7 @@ object StatusSaver {
                         val isImage = mime.startsWith("image/")
                         val isVideo = mime.startsWith("video/")
                         if (!isImage && !isVideo) continue
+                        if (skip("$docId#$modified")) continue
                         if (best == null || modified > best!!.modifiedMs) {
                             best = Offer(
                                 key = "$docId#$modified",
