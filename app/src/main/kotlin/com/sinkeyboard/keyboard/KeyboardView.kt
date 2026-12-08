@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.drawBehind
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -2956,36 +2957,35 @@ private fun RowScope.StatusOfferInline(
     val title = when (ui.phase) {
         1 -> "Saving…"
         2 -> "Saved to gallery"
-        3 -> "Couldn't save · tap to retry"
-        else -> "Download this status"
+        3 -> "Failed · tap to retry"
+        else -> "Download status"
     }
     val subtitle = if (ui.offer.isVideo) "Video" else "Photo"
     val thumb = remember(ui.thumbnail) { ui.thumbnail?.asImageBitmap() }
     Row(
         modifier = Modifier
-            .weight(1f)
+            .widthIn(max = 190.dp)
             .fillMaxHeight()
-            .padding(vertical = 4.dp)
+            .padding(vertical = 8.dp)
             .clip(RoundedCornerShape(50))
             .background(colors.subText.copy(alpha = 0.14f))
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(50))
                 .clickable(enabled = ui.phase == 0 || ui.phase == 3) { onSave() }
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(50))
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .background(colors.subText.copy(alpha = 0.25f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -3000,7 +3000,7 @@ private fun RowScope.StatusOfferInline(
                     Icon(
                         imageVector = if (ui.offer.isVideo) Icons.Filled.PlayArrow else Icons.Filled.Download,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(14.dp),
                         tint = colors.keyText
                     )
                 }
@@ -3008,18 +3008,18 @@ private fun RowScope.StatusOfferInline(
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(12.dp),
                         tint = Color.White
                     )
                 }
             }
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.widthIn(max = 100.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = title,
-                    fontSize = 14.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = colors.keyText,
                     maxLines = 1,
@@ -3027,34 +3027,35 @@ private fun RowScope.StatusOfferInline(
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 11.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
                     color = colors.subText,
                     maxLines = 1
                 )
             }
             when (ui.phase) {
                 1 -> androidx.compose.material3.CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 1.5.dp,
                     color = colors.keyText
                 )
                 2 -> Icon(
                     imageVector = Icons.Filled.CheckCircle,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = Color(0xFF4ADE80)
                 )
                 else -> Icon(
                     imageVector = Icons.Filled.Download,
                     contentDescription = "Download status",
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = colors.keyText
                 )
             }
         }
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(26.dp)
                 .clip(RoundedCornerShape(50))
                 .clickable { onDismiss() },
             contentAlignment = Alignment.Center
@@ -3062,7 +3063,7 @@ private fun RowScope.StatusOfferInline(
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = "Dismiss",
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(13.dp),
                 tint = toolIconTint
             )
         }
