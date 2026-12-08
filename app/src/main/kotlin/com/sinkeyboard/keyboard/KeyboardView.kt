@@ -780,7 +780,7 @@ private fun stepToBottomPadding(step: Float, screenWidthDp: Int): Dp {
 // Replaces the previous ad-hoc boolean flags (showSymbols, showEmojiPicker)
 // which had no memory of which board opened them, so back always went to MAIN.
 // Must be internal (not private) so SinKeyInputMethodService can reference it.
-enum class Board { MAIN, SYMBOLS, NUMPAD, EMOJI, CLIPBOARD, FONT, DECORATION, DECORATION_STYLES, STICKER, STICKER_CREATE, STICKER_EDIT }
+enum class Board { MAIN, SYMBOLS, NUMPAD, EMOJI, CLIPBOARD, FONT, DECORATION, DECORATION_STYLES, STICKER, STICKER_CREATE, STICKER_EDIT, STATUS }
 
 /** Result of Board.STICKER_EDIT's async preview-image decode — see that branch in KeyboardView's content `when`. */
 private sealed class StickerEditDecodeResult {
@@ -824,9 +824,8 @@ internal fun KeyboardView(
     onCopyPreviewExpand: () -> Unit = {},
     // "Download this status" card (see SinKeyInputMethodService.maybeOfferStatus):
     // shown in the same toolbar slot as the just-copied preview.
-    statusOffer: com.sinkeyboard.data.status.StatusSaver.OfferUi? = null,
-    onStatusSave: () -> Unit = {},
-    onStatusDismiss: () -> Unit = {},
+    statusButtonPkg: String? = null,
+    onStatusOpen: () -> Unit = {},
     suggestions: List<String> = emptyList(),
     // Bumped by the IME on every suggestion recompute (i.e. every keystroke /
     // cursor tap). AppsMicBar uses it to drop its temporary "show tools"
@@ -1239,7 +1238,8 @@ internal fun KeyboardView(
             // tabs to the very top instead, in place of this toolbar) ──────
             if (currentBoard != Board.EMOJI && currentBoard != Board.CLIPBOARD && currentBoard != Board.FONT &&
                 currentBoard != Board.DECORATION && currentBoard != Board.DECORATION_STYLES &&
-                currentBoard != Board.STICKER && currentBoard != Board.STICKER_CREATE) {
+                currentBoard != Board.STICKER && currentBoard != Board.STICKER_CREATE &&
+                currentBoard != Board.STATUS) {
                 AppsMicBar(
                     colors = colors,
                     isDark = isDark,
@@ -1247,9 +1247,8 @@ internal fun KeyboardView(
                     onDismissCopyPreview = onDismissCopyPreview,
                     onCopyPreviewPaste = onCopyPreviewPaste,
                     onCopyPreviewExpand = onCopyPreviewExpand,
-                    statusOffer = statusOffer,
-                    onStatusSave = onStatusSave,
-                    onStatusDismiss = onStatusDismiss,
+                    statusButtonPkg = statusButtonPkg,
+                    onStatusOpen = { pushBoard(Board.STATUS) },
                     // BUG FIX: suggestions previously came only from the
                     // real typing pipeline (wordBuffer etc.), which is
                     // fully bypassed while translate mode is open (see
@@ -1304,7 +1303,8 @@ internal fun KeyboardView(
             // shown at all while the banner is up.
             if (!isPhoneInput && currentBoard != Board.EMOJI && currentBoard != Board.CLIPBOARD && currentBoard != Board.FONT &&
                 currentBoard != Board.DECORATION && currentBoard != Board.DECORATION_STYLES &&
-                currentBoard != Board.STICKER && currentBoard != Board.STICKER_CREATE) {
+                currentBoard != Board.STICKER && currentBoard != Board.STICKER_CREATE &&
+                currentBoard != Board.STATUS) {
                 if (showUpdateBanner) {
                     UpdateBanner(
                         colors = colors,
@@ -1417,6 +1417,23 @@ internal fun KeyboardView(
                     },
                     onBack = { popBoard() }
                 )
+                currentBoard == Board.STATUS -> {
+                    val statusPkg = statusButtonPkg
+                    if (statusPkg == null) {
+                        // The reply box this board was opened from is gone: back to the keyboard.
+                        LaunchedEffect(Unit) { popBoard() }
+                    } else {
+                        StatusBoardView(
+                            colors = colors,
+                            bottomPadding = bottomPadding,
+                            targetContentHeight = measuredMainContentHeight + 48.dp +
+                                (if (!isPhoneInput && (showUpdateBanner || recentEmojis.isNotEmpty())) 44.dp else 0.dp),
+                            pkg = statusPkg,
+                            prefs = prefsManager,
+                            onBack = { popBoard() }
+                        )
+                    }
+                }
                 currentBoard == Board.STICKER -> StickerBoardView(
                     colors = colors, keyHeight = keyHeight,
                     bottomPadding = bottomPadding,
@@ -2536,9 +2553,8 @@ private fun AppsMicBar(
     onCopyPreviewExpand: () -> Unit = {},
     // "Download this status" card (see SinKeyInputMethodService.maybeOfferStatus):
     // shown in the same toolbar slot as the just-copied preview.
-    statusOffer: com.sinkeyboard.data.status.StatusSaver.OfferUi? = null,
-    onStatusSave: () -> Unit = {},
-    onStatusDismiss: () -> Unit = {},
+    statusButtonPkg: String? = null,
+    onStatusOpen: () -> Unit = {},
     suggestions: List<String>,
     suggestionRefreshTick: Int = 0,
     autofillViews: List<android.view.View> = emptyList(),
@@ -2849,13 +2865,10 @@ private fun AppsMicBar(
                         onExpand = onCopyPreviewExpand,
                         onDismiss = onDismissCopyPreview
                     )
-                } else if (statusOffer != null) {
-                    StatusOfferInline(
+                } else if (statusButtonPkg != null) {
+                    StatusButtonInline(
                         colors = colors,
-                        isDark = isDark,
-                        ui = statusOffer,
-                        onSave = onStatusSave,
-                        onDismiss = onStatusDismiss
+                        onClick = onStatusOpen
                     )
                 } else {
                 tools.drop(1).forEach { (iconRes, action) ->
@@ -2933,143 +2946,43 @@ private fun AppsMicBar(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// "Just copied" preview — see AppsMicBar's justCopiedText param doc comment.
-// An inline RowScope piece (not its own Row) since it sits between the
-// always-present grid and settings icons inside the tools row's Row, taking
-// up the middle space those 5 tool icons would otherwise occupy — replacing
-// only them, not the whole toolbar.
-// ─────────────────────────────────────────────────────────────────────────────
 /**
- * "Download this status" card — same pill as the just-copied preview, but with a
- * thumbnail of the status you just viewed, a title that follows the save
- * progress (ready / saving / saved / failed) and an X to dismiss.
+ * Toolbar button shown while a WhatsApp status reply box is focused (see
+ * SinKeyInputMethodService.maybeOfferStatus). Tapping it opens Board.STATUS,
+ * the grid of statuses to pick from.
  */
 @Composable
-private fun RowScope.StatusOfferInline(
+private fun RowScope.StatusButtonInline(
     colors: KeyboardColors,
-    isDark: Boolean,
-    ui: com.sinkeyboard.data.status.StatusSaver.OfferUi,
-    onSave: () -> Unit,
-    onDismiss: () -> Unit
+    onClick: () -> Unit
 ) {
-    val toolIconTint = if (isDark) Color.White else Color.Black
-    val title = when (ui.phase) {
-        1 -> "Saving…"
-        2 -> "Saved to gallery"
-        3 -> "Failed · tap to retry"
-        else -> "Download status"
-    }
-    val subtitle = if (ui.offer.isVideo) "Video" else "Photo"
-    val thumb = remember(ui.thumbnail) { ui.thumbnail?.asImageBitmap() }
     Row(
         modifier = Modifier
-            .widthIn(max = 190.dp)
             .fillMaxHeight()
             .padding(vertical = 8.dp)
             .clip(RoundedCornerShape(50))
             .background(colors.subText.copy(alpha = 0.14f))
-            .padding(horizontal = 3.dp),
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(50))
-                .clickable(enabled = ui.phase == 0 || ui.phase == 3) { onSave() }
-                .padding(horizontal = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(colors.subText.copy(alpha = 0.25f)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (thumb != null) {
-                    Image(
-                        bitmap = thumb,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (ui.offer.isVideo) Icons.Filled.PlayArrow else Icons.Filled.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = colors.keyText
-                    )
-                }
-                if (thumb != null && ui.offer.isVideo) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = Color.White
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.widthIn(max = 100.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = title,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.keyText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 9.sp,
-                    lineHeight = 10.sp,
-                    color = colors.subText,
-                    maxLines = 1
-                )
-            }
-            when (ui.phase) {
-                1 -> androidx.compose.material3.CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 1.5.dp,
-                    color = colors.keyText
-                )
-                2 -> Icon(
-                    imageVector = Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = Color(0xFF4ADE80)
-                )
-                else -> Icon(
-                    imageVector = Icons.Filled.Download,
-                    contentDescription = "Download status",
-                    modifier = Modifier.size(16.dp),
-                    tint = colors.keyText
-                )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(RoundedCornerShape(50))
-                .clickable { onDismiss() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = "Dismiss",
-                modifier = Modifier.size(13.dp),
-                tint = toolIconTint
-            )
-        }
+        Icon(
+            imageVector = Icons.Filled.Download,
+            contentDescription = "Download status",
+            modifier = Modifier.size(16.dp),
+            tint = colors.keyText
+        )
+        Text(
+            text = "Download status",
+            fontSize = 12.sp,
+            maxLines = 1,
+            color = colors.keyText
+        )
     }
 }
 
+// "Just copied" preview — see AppsMicBar's justCopiedText param doc comment.
 @Composable
 private fun RowScope.CopyPreviewInline(
     colors: KeyboardColors,
