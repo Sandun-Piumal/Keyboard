@@ -4,6 +4,9 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.widget.Toast
+import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -68,6 +71,8 @@ import com.sinkeyboard.ui.screens.HomeScreen
 import com.sinkeyboard.ui.screens.SinKeyBottomBar
 import com.sinkeyboard.ui.screens.DeveloperBackground
 import com.sinkeyboard.ui.screens.KeyboardHeightScreen
+import com.sinkeyboard.ui.screens.StatusSaverScreen
+import com.sinkeyboard.data.status.StatusSaver
 import com.sinkeyboard.ui.screens.SoundVibrationScreen
 import com.sinkeyboard.ui.screens.QuickTextScreen
 import com.sinkeyboard.ui.screens.PersonalDictionaryScreen
@@ -95,7 +100,7 @@ private val DeshGreen = Color(0xFF1B5E37)
 private enum class Tab { HOME, THEMES, SETTINGS }
 
 private enum class SettingsSubScreen {
-    MAIN, KEYBOARD_HEIGHT, SOUND_VIBRATION, QUICK_TEXT, PERSONAL_DICTIONARY,
+    MAIN, KEYBOARD_HEIGHT, SOUND_VIBRATION, QUICK_TEXT, PERSONAL_DICTIONARY, STATUS_SAVER,
     USER_GUIDE, PRIVACY_POLICY, TERMS, ABOUT_DEVELOPER
 }
 
@@ -261,6 +266,9 @@ private fun SinKeyApp(prefs: PreferencesManager, initialTab: Tab = Tab.HOME) {
     val keyOpacity by prefs.keyOpacity.collectAsState(initial = 1f)
     val keySpacing by prefs.keySpacing.collectAsState(initial = 2f)
     val keyFontScale by prefs.keyFontScale.collectAsState(initial = 2f)
+    val statusSaverEnabled by prefs.statusSaverEnabled.collectAsState(initial = false)
+    val statusTreeWa by prefs.statusTreeWa.collectAsState(initial = "")
+    val statusTreeBiz by prefs.statusTreeBiz.collectAsState(initial = "")
     val mixAutoSinhala by prefs.mixAutoSinhala.collectAsState(initial = false)
     val swipeTypingEnabled by prefs.swipeTypingEnabled.collectAsState(initial = false)
     val smoothImeTransition by prefs.smoothImeTransition.collectAsState(initial = true)
@@ -346,6 +354,52 @@ private fun SinKeyApp(prefs: PreferencesManager, initialTab: Tab = Tab.HOME) {
     // already includes image/gif, so "Image / GIF Backgrounds" needs no
     // separate picker mode — KeyboardCustomBackground below sniffs the
     // picked file's bytes and animates it if it turns out to be a GIF.
+    // ── Status download: one-time folder permission for WhatsApp / Business ──
+    // The system folder picker returns a tree Uri for the .Statuses folder; we
+    // verify it is the right folder, keep the read grant across restarts and
+    // remember the Uri. The keyboard (same app, same grant) reads it later.
+    fun handleStatusTreePicked(pkg: String, tree: Uri?, save: suspend (String) -> Unit) {
+        if (tree == null) return
+        if (!StatusSaver.isValidStatusTree(tree, pkg)) {
+            Toast.makeText(context, "Please choose the .Statuses folder", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: Exception) {
+            Toast.makeText(context, "Couldn't keep access to that folder", Toast.LENGTH_LONG).show()
+            return
+        }
+        scope.launch { save(tree.toString()) }
+    }
+    fun statusPickerIntent(pkg: String): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            putExtra("android.provider.extra.INITIAL_URI", StatusSaver.initialPickerUri(pkg))
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            )
+        }
+    fun releaseStatusTree(uriString: String) {
+        try {
+            context.contentResolver.releasePersistableUriPermission(
+                Uri.parse(uriString), Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {
+        }
+    }
+    val pickWhatsAppStatusLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        handleStatusTreePicked(StatusSaver.PKG_WHATSAPP, result.data?.data) { prefs.setStatusTreeWa(it) }
+    }
+    val pickBusinessStatusLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        handleStatusTreePicked(StatusSaver.PKG_BUSINESS, result.data?.data) { prefs.setStatusTreeBiz(it) }
+    }
+
     val pickPhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
@@ -391,6 +445,10 @@ private fun SinKeyApp(prefs: PreferencesManager, initialTab: Tab = Tab.HOME) {
     }
 
     if (settingsSubScreen == SettingsSubScreen.KEYBOARD_HEIGHT) {
+        BackHandler { settingsSubScreen = SettingsSubScreen.MAIN }
+    }
+
+    if (settingsSubScreen == SettingsSubScreen.STATUS_SAVER) {
         BackHandler { settingsSubScreen = SettingsSubScreen.MAIN }
     }
 
@@ -532,7 +590,8 @@ private fun SinKeyApp(prefs: PreferencesManager, initialTab: Tab = Tab.HOME) {
     val glassSubPage = settingsSubScreen == SettingsSubScreen.SOUND_VIBRATION ||
         settingsSubScreen == SettingsSubScreen.QUICK_TEXT ||
         settingsSubScreen == SettingsSubScreen.PERSONAL_DICTIONARY ||
-        settingsSubScreen == SettingsSubScreen.KEYBOARD_HEIGHT
+        settingsSubScreen == SettingsSubScreen.KEYBOARD_HEIGHT ||
+        settingsSubScreen == SettingsSubScreen.STATUS_SAVER
     // The Typing Test page and the Profile page (not its edit/setup forms) share it too.
     val profileGlass = showProfile && !showEditProfile && profileSetupComplete == true
     val homeLook = (
@@ -694,6 +753,26 @@ private fun SinKeyApp(prefs: PreferencesManager, initialTab: Tab = Tab.HOME) {
                             onBack = { settingsSubScreen = SettingsSubScreen.MAIN }
                         )
                     }
+                    settingsSubScreen == SettingsSubScreen.STATUS_SAVER -> {
+                        StatusSaverScreen(
+                            supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+                            enabled = statusSaverEnabled,
+                            waAllowed = statusTreeWa.isNotBlank(),
+                            bizAllowed = statusTreeBiz.isNotBlank(),
+                            onEnabledChange = { on -> scope.launch { prefs.setStatusSaverEnabled(on) } },
+                            onAllowWhatsApp = { pickWhatsAppStatusLauncher.launch(statusPickerIntent(StatusSaver.PKG_WHATSAPP)) },
+                            onRemoveWhatsApp = {
+                                releaseStatusTree(statusTreeWa)
+                                scope.launch { prefs.setStatusTreeWa("") }
+                            },
+                            onAllowBusiness = { pickBusinessStatusLauncher.launch(statusPickerIntent(StatusSaver.PKG_BUSINESS)) },
+                            onRemoveBusiness = {
+                                releaseStatusTree(statusTreeBiz)
+                                scope.launch { prefs.setStatusTreeBiz("") }
+                            },
+                            onBack = { settingsSubScreen = SettingsSubScreen.MAIN }
+                        )
+                    }
                     settingsSubScreen == SettingsSubScreen.SOUND_VIBRATION -> {
                         SoundVibrationScreen(
                             soundEnabled = keySoundEnabled,
@@ -852,6 +931,7 @@ private fun SinKeyApp(prefs: PreferencesManager, initialTab: Tab = Tab.HOME) {
                         onSmoothImeTransitionChange = { enabled -> scope.launch { prefs.setSmoothImeTransition(enabled) } },
                         onSinhalaKeyHintsChange = { enabled -> scope.launch { prefs.setSinhalaKeyHintsEnabled(enabled) } },
                         onOpenKeyboardHeight = { settingsSubScreen = SettingsSubScreen.KEYBOARD_HEIGHT },
+                        onOpenStatusSaver = { settingsSubScreen = SettingsSubScreen.STATUS_SAVER },
                         onOpenSoundVibration = { settingsSubScreen = SettingsSubScreen.SOUND_VIBRATION },
                         onOpenQuickText = { settingsSubScreen = SettingsSubScreen.QUICK_TEXT },
                         onOpenPersonalDictionary = { settingsSubScreen = SettingsSubScreen.PERSONAL_DICTIONARY },
