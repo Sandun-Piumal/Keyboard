@@ -37,7 +37,7 @@ object StatusSaver {
      * 45 s was too tight: reading a status, then tapping reply, easily takes longer,
      * and WhatsApp may have fetched the file before you opened it.
      */
-    const val MAX_AGE_MS = 10 * 60_000L
+    const val MAX_AGE_MS = 5 * 60_000L
 
     /** Tolerated clock skew between the file's timestamp and ours. */
     private const val CLOCK_SKEW_MS = 10_000L
