@@ -131,6 +131,62 @@ object StatusSaver {
             }
         }
 
+    /**
+     * Every image/video currently in the granted .Statuses folder, newest first.
+     * This is what the status board shows: the user picks, nothing is guessed.
+     */
+    suspend fun listAll(context: Context, treeUriString: String): List<Offer> =
+        withContext(Dispatchers.IO) {
+            val out = ArrayList<Offer>()
+            try {
+                val tree = Uri.parse(treeUriString)
+                val treeDocId = DocumentsContract.getTreeDocumentId(tree)
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeDocId)
+                context.contentResolver.query(
+                    children,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                    ),
+                    null, null, null
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val docId = c.getString(0) ?: continue
+                        val name = c.getString(1) ?: ""
+                        var mime = c.getString(2) ?: ""
+                        val modified = c.getLong(3)
+                        if (name.startsWith(".nomedia")) continue
+                        // Some providers report octet-stream: fall back to the extension.
+                        if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
+                            val lower = name.lowercase()
+                            mime = when {
+                                lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+                                lower.endsWith(".png") -> "image/png"
+                                lower.endsWith(".webp") -> "image/webp"
+                                lower.endsWith(".mp4") -> "video/mp4"
+                                lower.endsWith(".gif") -> "image/gif"
+                                else -> continue
+                            }
+                        }
+                        out.add(
+                            Offer(
+                                key = "$docId#$modified",
+                                uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId),
+                                mime = mime,
+                                isVideo = mime.startsWith("video/"),
+                                modifiedMs = modified
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                // no access / folder gone: show an empty list
+            }
+            out.sortedByDescending { it.modifiedMs }
+        }
+
     /** A small preview for the card (best effort; null just shows an icon). */
     suspend fun thumbnail(context: Context, offer: Offer, sizePx: Int = 120): Bitmap? =
         withContext(Dispatchers.IO) {
