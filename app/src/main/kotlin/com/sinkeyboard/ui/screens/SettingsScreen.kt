@@ -61,6 +61,7 @@ fun SettingsScreen(
     onSmoothImeTransitionChange: (Boolean) -> Unit = {},
     onSinhalaKeyHintsChange: (Boolean) -> Unit = {},
     onOpenKeyboardHeight: () -> Unit = {},
+    onOpenStatusSaver: () -> Unit = {},
     // Navigates to the new Sound & vibration sub-screen — see
     // SoundVibrationScreen.kt. Key sound / Vibrate on tap / Vibration level
     // used to be inline switches right in this screen; they're a dedicated
@@ -183,6 +184,13 @@ fun SettingsScreen(
                 title = "Keyboard height",
                 subtitle = "Adjust height, bottom space & borders",
                 modifier = Modifier.clickable { onOpenKeyboardHeight() },
+                trailing = chevron
+            )
+            SettingRow(
+                p, glyph = "⬇️",
+                title = "Status download",
+                subtitle = "Save a WhatsApp status you just viewed, from the keyboard",
+                modifier = Modifier.clickable { onOpenStatusSaver() },
                 last = true,
                 trailing = chevron
             )
