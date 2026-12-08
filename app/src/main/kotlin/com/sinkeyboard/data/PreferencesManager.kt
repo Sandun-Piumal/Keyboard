@@ -38,6 +38,11 @@ class PreferencesManager(private val context: Context) {
         val PROFILE_GENDER = stringPreferencesKey("profile_gender")
         // Email offered as a one-tap chip in email fields. Blank = feature off.
         val PROFILE_EMAIL = stringPreferencesKey("profile_email")
+        // "Download this status" (WhatsApp / WhatsApp Business): master switch and
+        // the .Statuses folder the user granted for each (SAF tree URI, "" = none).
+        val STATUS_SAVER_ENABLED = booleanPreferencesKey("status_saver_enabled")
+        val STATUS_TREE_WA = stringPreferencesKey("status_tree_wa")
+        val STATUS_TREE_BIZ = stringPreferencesKey("status_tree_biz")
         // Stored as "yyyy-MM-dd". Blank until chosen.
         val PROFILE_BIRTHDAY = stringPreferencesKey("profile_birthday")
         // True only once all four fields above have been saved together —
@@ -202,6 +207,26 @@ class PreferencesManager(private val context: Context) {
     /** Email shown as a chip in email fields, or "" when none saved. */
     val profileEmail: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[Keys.PROFILE_EMAIL] ?: ""
+    }
+
+    val statusSaverEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.STATUS_SAVER_ENABLED] ?: false
+    }
+    val statusTreeWa: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.STATUS_TREE_WA] ?: ""
+    }
+    val statusTreeBiz: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.STATUS_TREE_BIZ] ?: ""
+    }
+
+    suspend fun setStatusSaverEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.STATUS_SAVER_ENABLED] = enabled }
+    }
+    suspend fun setStatusTreeWa(uri: String) {
+        context.dataStore.edit { it[Keys.STATUS_TREE_WA] = uri }
+    }
+    suspend fun setStatusTreeBiz(uri: String) {
+        context.dataStore.edit { it[Keys.STATUS_TREE_BIZ] = uri }
     }
 
     suspend fun setProfileEmail(email: String) {
