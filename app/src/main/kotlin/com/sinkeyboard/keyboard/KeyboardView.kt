@@ -718,6 +718,82 @@ internal val LocalKeyGapH = compositionLocalOf { 6.dp }
 internal val LocalKeyGapV = compositionLocalOf { 3.dp }
 internal val LocalKeyFontScale = compositionLocalOf { 1f }
 
+/** ViewConfiguration for the keyboard: same as the system one, but with a bigger minimum touch target. */
+private class KeyboardViewConfiguration(
+    private val base: androidx.compose.ui.platform.ViewConfiguration
+) : androidx.compose.ui.platform.ViewConfiguration by base {
+    override val minimumTouchTargetSize: androidx.compose.ui.unit.DpSize =
+        androidx.compose.ui.unit.DpSize(60.dp, 64.dp)
+}
+
+/**
+ * Every letter key on screen with its window bounds. Real keyboards decide the key from
+ * where the finger IS, not from which key it first touched: when a finger that went down
+ * on one key lifts over another (rolling thumbs, fast typing), the key under the finger
+ * is the one that types. Letter keys register here so a release can be resolved to the
+ * nearest key; keys not registered keep their own behaviour.
+ */
+internal class KeyTouchRegistry {
+    private class Entry(var bounds: androidx.compose.ui.geometry.Rect, val onTap: () -> Unit)
+    private val entries = LinkedHashMap<Any, Entry>()
+
+    fun register(id: Any, onTap: () -> Unit) { entries[id] = Entry(androidx.compose.ui.geometry.Rect.Zero, onTap) }
+    fun unregister(id: Any) { entries.remove(id) }
+    fun updateBounds(id: Any, bounds: androidx.compose.ui.geometry.Rect) { entries[id]?.bounds = bounds }
+
+    private fun distance(b: androidx.compose.ui.geometry.Rect, p: androidx.compose.ui.geometry.Offset): Float {
+        val dx = maxOf(b.left - p.x, 0f, p.x - b.right)
+        val dy = maxOf(b.top - p.y, 0f, p.y - b.bottom)
+        return kotlin.math.hypot(dx, dy)
+    }
+
+    /**
+     * A finger that went down on [selfId] lifted at [localReleasePoint] (relative to that key).
+     * Returns the tap of a DIFFERENT key if the finger is clearly closer to it than to
+     * [selfId] (within [maxGapPx]); null means "type the key it went down on".
+     */
+    fun resolveRelease(selfId: Any, localReleasePoint: androidx.compose.ui.geometry.Offset, maxGapPx: Float): (() -> Unit)? {
+        val self = entries[selfId] ?: return null
+        if (self.bounds.width <= 0f) return null
+        val p = self.bounds.topLeft + localReleasePoint
+        val selfDistance = distance(self.bounds, p)
+        if (selfDistance <= 0f) return null          // lifted on its own key: nothing to resolve
+        var best: Entry? = null
+        var bestDistance = selfDistance
+        for ((id, e) in entries) {
+            if (id == selfId || e.bounds.width <= 0f) continue
+            val d = distance(e.bounds, p)
+            if (d < bestDistance) { bestDistance = d; best = e }
+        }
+        return if (best != null && bestDistance <= maxGapPx) best.onTap else null
+    }
+}
+
+internal val LocalKeyTouchRegistry = compositionLocalOf<KeyTouchRegistry?> { null }
+
+/**
+ * Waits for [down]'s finger to lift and reports whether this was a tap on the key it
+ * went down on. Unlike waitForUpOrCancellation(), a finger that drifted off the key
+ * while rolling onto the next one still counts as a tap on the original key: the old
+ * check dropped the letter whenever the finger left the key's bounds (even by 1dp),
+ * which is what made fast typing feel like it was missing keys.
+ * True = released; false = cancelled (a parent consumed it) or dragged far away.
+ */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.waitForReleaseAnywhere(
+    down: PointerInputChange,
+    onPosition: (androidx.compose.ui.geometry.Offset) -> Unit = {}
+): Boolean {
+    val maxTravelPx = 56.dp.toPx()
+    while (true) {
+        val event = awaitPointerEvent()
+        val change = event.changes.firstOrNull { it.id == down.id } ?: return false
+        if (event.changes.any { it.isConsumed }) return false
+        onPosition(change.position)
+        if (!change.pressed) return true
+        if ((change.position - down.position).getDistance() > maxTravelPx) return false
+    }
+}
+
 /** Steps 0..4: Tight, Compact, Normal (default), Wide, Extra: horizontal gap between keys. */
 private fun stepToKeyGapH(step: Float): Dp = when (Math.round(step).coerceIn(0, 4)) {
     0 -> 2.dp
@@ -966,10 +1042,23 @@ internal fun KeyboardView(
     previewKeyOpacity: Float? = null,
     previewShowKeyBorders: Boolean? = null
 ) {
+    // Touch sensitivity: Compose treats a pointer-input node smaller than
+    // ViewConfiguration.minimumTouchTargetSize (default 48dp) as if it were that big for
+    // hit-testing. Keys are ~36dp wide with gaps between them, so taps that land in the
+    // gap / just off the key used to be lost. A larger minimum makes those taps count
+    // for the NEAREST key (a direct hit on another key always wins), and also tolerates
+    // more finger drift before a press is cancelled.
+    val baseViewConfiguration = androidx.compose.ui.platform.LocalViewConfiguration.current
+    val keyboardViewConfiguration = remember(baseViewConfiguration) {
+        KeyboardViewConfiguration(baseViewConfiguration)
+    }
+    val keyTouchRegistry = remember { KeyTouchRegistry() }
     CompositionLocalProvider(
+        LocalKeyTouchRegistry provides keyTouchRegistry,
         LocalKeyGapH provides stepToKeyGapH(keySpacing),
         LocalKeyGapV provides stepToKeyGapV(keySpacing),
-        LocalKeyFontScale provides stepToKeyFontScale(keyFontScale)
+        LocalKeyFontScale provides stepToKeyFontScale(keyFontScale),
+        androidx.compose.ui.platform.LocalViewConfiguration provides keyboardViewConfiguration
     ) {
     // Read ahead of `colors` below (moved up from where these used to live,
     // further down this function) because keyboardColors() now needs the
@@ -3756,6 +3845,14 @@ private fun RowScope.NumberedLetterKey(
     val bumpScale = rememberKeyBumpScale(pressed)
     val bumpOffsetY = rememberKeyBumpOffsetY(pressed)
     val keyAnchor = remember { KeyAnchor() }
+    // Registered so a release over a neighbouring key can type THAT key (see KeyTouchRegistry).
+    val touchRegistry = LocalKeyTouchRegistry.current
+    val keyId = remember { Any() }
+    val latestOnTap by androidx.compose.runtime.rememberUpdatedState(onTap)
+    androidx.compose.runtime.DisposableEffect(touchRegistry, keyId) {
+        touchRegistry?.register(keyId) { latestOnTap() }
+        onDispose { touchRegistry?.unregister(keyId) }
+    }
 
     // Long-press popup (accented alternates PLUS this key's own row
     // number, inserted as an extra cell in the middle of the bottom row —
@@ -3825,7 +3922,11 @@ private fun RowScope.NumberedLetterKey(
             .keyEffectDecoration(colors, keyShape)
             .let { m -> if (onPositioned != null) m.onGloballyPositioned(onPositioned) else m }
             .onSizeChanged { keyWidthPx = it.width }
-            .onGloballyPositioned { keyAnchor.centerX = it.boundsInWindow().center.x }
+            .onGloballyPositioned {
+                val b = it.boundsInWindow()
+                keyAnchor.centerX = b.center.x
+                touchRegistry?.updateBounds(keyId, b)
+            }
             .pointerInput(alternates) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -3834,16 +3935,20 @@ private fun RowScope.NumberedLetterKey(
                     popupVisible = false
                     selectedAltIndex = 0
 
+                    var releaseLocal = down.position
                     val longPressThresholdMs = android.view.ViewConfiguration.getLongPressTimeout().toLong()
                     val releasedBeforeLongPress: Boolean? = withTimeoutOrNull(longPressThresholdMs) {
-                        waitForUpOrCancellation() != null
+                        waitForReleaseAnywhere(down) { releaseLocal = it }
                     }
 
                     if (releasedBeforeLongPress != null) {
                         // Ordinary tap.
                         pressed = false
                         if (releasedBeforeLongPress) {
-                            onTap()
+                            // Type the key under the finger when it lifted (nearest key),
+                            // like other keyboards; own key if it lifted on it.
+                            val other = touchRegistry?.resolveRelease(keyId, releaseLocal, 28.dp.toPx())
+                            if (other != null) other() else onTap()
                         }
                         return@awaitEachGesture
                     }
@@ -3981,6 +4086,14 @@ private fun RowScope.LetterKey(
     val bumpScale = rememberKeyBumpScale(pressed)
     val bumpOffsetY = rememberKeyBumpOffsetY(pressed)
     val keyAnchor = remember { KeyAnchor() }
+    // Registered so a release over a neighbouring key can type THAT key (see KeyTouchRegistry).
+    val touchRegistry = LocalKeyTouchRegistry.current
+    val keyId = remember { Any() }
+    val latestOnTap by androidx.compose.runtime.rememberUpdatedState(onTap)
+    androidx.compose.runtime.DisposableEffect(touchRegistry, keyId) {
+        touchRegistry?.register(keyId) { latestOnTap() }
+        onDispose { touchRegistry?.unregister(keyId) }
+    }
 
     // Long-press popup (accented alternates — see LongPressPopupData.kt).
     // Looked up from the key's own base (lowercase) character; empty when
@@ -4037,7 +4150,11 @@ private fun RowScope.LetterKey(
             .keyEffectDecoration(colors, keyShape)
             .let { m -> if (onPositioned != null) m.onGloballyPositioned(onPositioned) else m }
             .onSizeChanged { keyWidthPx = it.width }
-            .onGloballyPositioned { keyAnchor.centerX = it.boundsInWindow().center.x }
+            .onGloballyPositioned {
+                val b = it.boundsInWindow()
+                keyAnchor.centerX = b.center.x
+                touchRegistry?.updateBounds(keyId, b)
+            }
             .pointerInput(alternates) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -4055,6 +4172,7 @@ private fun RowScope.LetterKey(
                     // need to keep tracking drag position *after* the
                     // long-press fires, which clickable's own long-press
                     // callback doesn't support.
+                    var releaseLocal = down.position
                     val longPressThresholdMs = android.view.ViewConfiguration.getLongPressTimeout().toLong()
                     // withTimeoutOrNull's own return value is null only
                     // when it timed out (long-press threshold reached
@@ -4066,7 +4184,7 @@ private fun RowScope.LetterKey(
                     // only actually type the character if it wasn't
                     // cancelled.
                     val releasedBeforeLongPress: Boolean? = withTimeoutOrNull(longPressThresholdMs) {
-                        waitForUpOrCancellation() != null
+                        waitForReleaseAnywhere(down) { releaseLocal = it }
                     }
 
                     if (releasedBeforeLongPress != null) {
@@ -4075,7 +4193,10 @@ private fun RowScope.LetterKey(
                         // always has.
                         pressed = false
                         if (releasedBeforeLongPress) {
-                            onTap()
+                            // Type the key under the finger when it lifted (nearest key),
+                            // like other keyboards; own key if it lifted on it.
+                            val other = touchRegistry?.resolveRelease(keyId, releaseLocal, 28.dp.toPx())
+                            if (other != null) other() else onTap()
                         }
                         return@awaitEachGesture
                     }
