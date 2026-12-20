@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -1037,7 +1039,20 @@ internal fun KeyboardView(
     }
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val keyHeight = stepToKeyHeight(keyboardHeight, screenWidthDp)
-    val bottomPadding = if (bottomSpaceEnabled) stepToBottomPadding(bottomSpaceSize, screenWidthDp) else 4.dp
+    val userBottomPadding = if (bottomSpaceEnabled) stepToBottomPadding(bottomSpaceSize, screenWidthDp) else 4.dp
+    // Keep the keys out of the system navigation area. With gesture navigation (and
+    // edge-to-edge on Android 14/15+) the keyboard window extends under the gesture
+    // bar, so the bottom row (space bar, ?123, enter) sat inside the zone where the
+    // system watches for the home/recents swipe and delayed those key presses — that
+    // is the "lag when tapping near the bottom bar". WindowInsets are relative to THIS
+    // window: the bottom inset is exactly how far the nav bar overlaps us (0 when the
+    // window already ends above it, e.g. 3-button navigation), so we never double-pad.
+    // The user's own "Bottom space" setting still wins if it is larger.
+    val navBottomInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    LaunchedEffect(navBottomInset) {
+        android.util.Log.d("SinKeyDebug", "navigation bar bottom inset = $navBottomInset")
+    }
+    val bottomPadding = maxOf(userBottomPadding, if (navBottomInset > 0.dp) navBottomInset + 2.dp else 0.dp)
     val keyShape = RoundedCornerShape(6.dp)
 
     // ── Shared "a key was just pressed here" state for the three features
