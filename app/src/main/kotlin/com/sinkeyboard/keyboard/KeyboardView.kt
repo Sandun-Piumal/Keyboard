@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1137,9 +1139,17 @@ internal fun KeyboardView(
     // window: the bottom inset is exactly how far the nav bar overlaps us (0 when the
     // window already ends above it, e.g. 3-button navigation), so we never double-pad.
     // The user's own "Bottom space" setting still wins if it is larger.
-    val navBottomInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    LaunchedEffect(navBottomInset) {
-        android.util.Log.d("SinKeyDebug", "navigation bar bottom inset = $navBottomInset")
+    // Several system areas can sit over the bottom of this window: the navigation/gesture bar,
+    // the "tappable element" strip (where some phones draw the keyboard-hide ⌄ and
+    // keyboard-switch 🌐 buttons) and the system-gesture zone. Take the largest so the
+    // bottom row never ends up under any of them.
+    val density = LocalDensity.current
+    val navPx = WindowInsets.navigationBars.getBottom(density)
+    val tappablePx = WindowInsets.tappableElement.getBottom(density)
+    val gesturePx = WindowInsets.systemGestures.getBottom(density)
+    val navBottomInset = with(density) { maxOf(navPx, tappablePx, gesturePx).toDp() }
+    LaunchedEffect(navPx, tappablePx, gesturePx) {
+        android.util.Log.d("SinKeyDebug", "bottom insets px: nav=$navPx tappable=$tappablePx gestures=$gesturePx")
     }
     val bottomPadding = maxOf(userBottomPadding, if (navBottomInset > 0.dp) navBottomInset + 2.dp else 0.dp)
     val keyShape = RoundedCornerShape(6.dp)
