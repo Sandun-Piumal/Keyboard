@@ -831,9 +831,10 @@ class SinKeyInputMethodService : InputMethodService() {
         statusCheckJob = serviceScope.launch {
             // Read the settings fresh: the cached copies are filled by background
             // collectors and can still be empty right after the keyboard process starts.
+            // The folder permission is NOT required to show the button any more: the first tap
+            // opens the status board, which asks for it right there (StatusPermissionActivity).
             val enabled = prefs.statusSaverEnabled.first()
-            val tree = if (isWa) prefs.statusTreeWa.first() else prefs.statusTreeBiz.first()
-            statusButtonPkg.value = if (enabled && tree.isNotBlank()) pkg else null
+            statusButtonPkg.value = if (enabled) pkg else null
         }
     }
 
