@@ -16,10 +16,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Settings > "Status download": a switch plus a one-time folder permission
- * for WhatsApp and WhatsApp Business. With it on, a status you just viewed
- * shows up as a "Download this status" card in the keyboard's toolbar when you
- * tap the reply box. Nothing leaves the phone.
+ * Settings > "Status download": just the on/off switch. The folder permission is no
+ * longer set up here: the keyboard asks for it the first time "Download status" is
+ * tapped (see StatusPermissionActivity). The folder parameters are kept only so the
+ * existing call site in MainActivity keeps compiling. Nothing leaves the phone.
  */
 @Composable
 fun StatusSaverScreen(
@@ -56,55 +56,18 @@ fun StatusSaverScreen(
             }
         }
 
-        GlassCard(
-            p,
-            modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .alpha(if (supported && enabled) 1f else 0.5f),
-            radius = 28
-        ) {
-            SettingRow(
-                p, glyph = "💬",
-                title = "WhatsApp",
-                subtitle = if (waAllowed) "Folder allowed" else "Allow the .Statuses folder once"
-            ) {
-                GlassPill(
-                    p, if (waAllowed) "Remove" else "Allow",
-                    modifier = Modifier.clickable(enabled = supported && enabled) {
-                        if (waAllowed) onRemoveWhatsApp() else onAllowWhatsApp()
-                    }
-                )
-            }
-            SettingRow(
-                p, glyph = "💼",
-                title = "WhatsApp Business",
-                subtitle = if (bizAllowed) "Folder allowed" else "Allow the .Statuses folder once",
-                last = true
-            ) {
-                GlassPill(
-                    p, if (bizAllowed) "Remove" else "Allow",
-                    modifier = Modifier.clickable(enabled = supported && enabled) {
-                        if (bizAllowed) onRemoveBusiness() else onAllowBusiness()
-                    }
-                )
-            }
-        }
-
         Spacer(Modifier.height(4.dp))
         Column(modifier = Modifier.padding(horizontal = 22.dp)) {
             Text(
-                "How to allow",
+                "How it works",
                 fontSize = 13.sp,
                 color = p.title
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "1. Open a status in WhatsApp and view it.\n" +
-                    "2. Tap Allow. In the picker, the .Statuses folder should already be open - " +
-                    "tap \"Use this folder\", then \"Allow\". If it isn't, go to Android > media > " +
-                    "com.whatsapp > WhatsApp > Media > .Statuses.\n" +
-                    "3. Next time, tap the reply box under a status, tap \"Download status\" in the " +
-                    "keyboard and pick the status you want from the list.",
+                "Open a status in WhatsApp, then tap the reply box. Tap \"Download status\" in the " +
+                    "keyboard and pick the one you want. The first time, the keyboard asks you to " +
+                    "allow access to your WhatsApp statuses folder (one time only).",
                 fontSize = 12.sp,
                 color = p.sub
             )
