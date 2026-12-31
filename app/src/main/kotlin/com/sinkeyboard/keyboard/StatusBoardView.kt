@@ -1,6 +1,8 @@
 package com.sinkeyboard.keyboard
 
 import android.graphics.Bitmap
+import android.content.Intent
+import androidx.compose.runtime.collectAsState
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -83,10 +85,15 @@ internal fun StatusBoardView(
     val thumbs = remember { mutableStateMapOf<String, Bitmap>() }
     val phases = remember { mutableStateMapOf<String, Int>() }   // 1 saving, 2 saved, 3 failed
 
-    LaunchedEffect(pkg, reloadTick) {
+    // null = still reading the setting; "" = folder not allowed yet. Collected (not read once)
+    // so the board loads by itself right after the permission screen finishes.
+    val treeFlow = if (pkg == StatusSaver.PKG_BUSINESS) prefs.statusTreeBiz else prefs.statusTreeWa
+    val tree: String? by treeFlow.collectAsState(initial = null as String?)
+
+    LaunchedEffect(pkg, reloadTick, tree) {
+        val t = tree ?: return@LaunchedEffect
         items = null
-        val tree = if (pkg == StatusSaver.PKG_BUSINESS) prefs.statusTreeBiz.first() else prefs.statusTreeWa.first()
-        items = if (tree.isBlank()) emptyList() else StatusSaver.listAll(context, tree)
+        items = if (t.isBlank()) emptyList() else StatusSaver.listAll(context, t)
     }
 
     LaunchedEffect(preview?.key) {
@@ -267,6 +274,38 @@ internal fun StatusBoardView(
                     modifier = Modifier.size(24.dp),
                     strokeWidth = 2.dp,
                     color = colors.keyText
+                )
+            }
+
+            // ── First time: ask for the folder, right here ──────────────
+            list.isEmpty() && tree.isNullOrBlank() -> Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "To download statuses, allow SinKey to read your WhatsApp statuses folder. You only do this once.",
+                    fontSize = 13.sp,
+                    color = colors.subText,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Allow access",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.keyText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.subText.copy(alpha = 0.18f))
+                        .clickable {
+                            context.startActivity(
+                                Intent(context, com.sinkeyboard.ime.StatusPermissionActivity::class.java)
+                                    .putExtra(com.sinkeyboard.ime.StatusPermissionActivity.EXTRA_PACKAGE, pkg)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        .padding(horizontal = 22.dp, vertical = 10.dp)
                 )
             }
 
