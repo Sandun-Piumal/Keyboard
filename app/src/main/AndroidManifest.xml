@@ -58,6 +58,15 @@
             creation. See StickerPickerActivity's class doc for why this
             indirection is required.
         -->
+        <!-- Invisible trampoline: asks (once) for the WhatsApp .Statuses folder when the user
+             first taps "Download status" in the keyboard. See StatusPermissionActivity. -->
+        <activity
+            android:name=".ime.StatusPermissionActivity"
+            android:exported="false"
+            android:theme="@style/Theme.SinKey.Transparent"
+            android:excludeFromRecents="true"
+            android:launchMode="standard" />
+
         <activity
             android:name=".ime.StickerPickerActivity"
             android:exported="false"
