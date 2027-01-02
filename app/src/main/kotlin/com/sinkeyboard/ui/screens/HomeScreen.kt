@@ -513,9 +513,9 @@ private fun HeroCard(p: HomePalette, onViewProfile: () -> Unit) {
                     Text(
                         text = androidx.compose.ui.text.buildAnnotatedString {
                             append("Type your world in ")
-                            androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(color = p.blue)) { append("Sinhala") }
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = p.blue)) { append("Sinhala") }
                             append(" or ")
-                            androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(color = p.purple)) { append("English") }
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = p.purple)) { append("English") }
                         },
                         fontSize = titleSize,
                         lineHeight = (titleSize.value * 1.18f).sp,
