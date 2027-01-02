@@ -210,7 +210,7 @@ class PreferencesManager(private val context: Context) {
     }
 
     val statusSaverEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[Keys.STATUS_SAVER_ENABLED] ?: false
+        prefs[Keys.STATUS_SAVER_ENABLED] ?: true
     }
     val statusTreeWa: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[Keys.STATUS_TREE_WA] ?: ""
