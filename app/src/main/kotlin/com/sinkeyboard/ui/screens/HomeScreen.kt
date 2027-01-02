@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -399,7 +400,7 @@ private fun PillButton(label: String, textSize: Int, hPad: Int, vPad: Int, onCli
             .padding(horizontal = hPad.dp, vertical = vPad.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = Color.White, fontSize = textSize.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Color.White, fontSize = textSize.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         Spacer(Modifier.width(6.dp))
         Icon(Icons.Filled.ChevronRight, null, tint = Color.White, modifier = Modifier.size((textSize + 2).dp))
     }
@@ -410,9 +411,9 @@ private fun PillButton(label: String, textSize: Int, hPad: Int, vPad: Int, onCli
  * disc, with sparkles and dots around it so the area doesn't look empty.
  */
 @Composable
-private fun HeroArt(p: HomePalette) {
+private fun HeroArt(p: HomePalette, scale: Float = 1f) {
     val star = if (p.dark) Color(0xFFCDBBFF) else Color(0xFF7C4DFF)
-    Box(modifier = Modifier.width(176.dp).height(160.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.width(176.dp * scale).height(160.dp * scale), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
@@ -449,7 +450,7 @@ private fun HeroArt(p: HomePalette) {
             painter = painterResource(id = R.drawable.keyboard_hero),
             contentDescription = "Keyboard illustration",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.width(166.dp).height(146.dp)
+            modifier = Modifier.width(166.dp * scale).height(146.dp * scale)
         )
     }
 }
@@ -457,54 +458,77 @@ private fun HeroArt(p: HomePalette) {
 @Composable
 private fun HeroCard(p: HomePalette, onViewProfile: () -> Unit) {
     val shape = RoundedCornerShape(28.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(14.dp, shape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = p.heroGradient,
-                    start = Offset(0f, 0f),
-                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                )
-            )
-            .border(1.5.dp, if (p.dark) SolidColor(p.cardBorder) else GlossyWhite, shape)
-    ) {
-        Row(
+    // The hero used to give the illustration a fixed 176dp, so on narrow phones (or with a
+    // large font / display size) the text column was squeezed to ~100dp and the headline
+    // broke letter by letter ("o" / "r") and "View Profile" wrapped. Everything now adapts
+    // to the width actually available.
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val artScale = ((maxWidth * 0.36f) / 176.dp).coerceIn(0.6f, 1f)
+        val artWidth = 176.dp * artScale
+        val textWidth = maxWidth - 28.dp - artWidth                   // start 20 + end 8 padding
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        // Headline size follows the room we have, and big system fonts can't blow it up.
+        val room = (textWidth.value / 190f).coerceIn(0.78f, 1f)
+        val fontCap = fontScale.coerceAtMost(1.15f) / fontScale
+        val titleSize = (22f * room * fontCap).sp
+        val bodySize = (13f * room.coerceAtLeast(0.88f) * fontCap).sp
+        val compact = textWidth < 190.dp
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, top = 18.dp, bottom = 18.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .shadow(14.dp, shape, ambientColor = p.glow.copy(alpha = 0.4f), spotColor = p.glow.copy(alpha = 0.4f))
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        colors = p.heroGradient,
+                        start = Offset(0f, 0f),
+                        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                    )
+                )
+                .border(1.5.dp, if (p.dark) SolidColor(p.cardBorder) else GlossyWhite, shape)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                // WELCOME 👋 chip
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(p.chipBg)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("WELCOME", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp, color = p.chipText)
-                    Spacer(Modifier.width(5.dp))
-                    Text("👋", fontSize = 12.sp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, top = 18.dp, bottom = 18.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    // WELCOME 👋 chip
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(p.chipBg)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("WELCOME", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp, color = p.chipText, maxLines = 1)
+                        Spacer(Modifier.width(5.dp))
+                        Text("👋", fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    // One text run so it wraps between WORDS, never inside one.
+                    Text(
+                        text = androidx.compose.ui.text.buildAnnotatedString {
+                            append("Type your world in ")
+                            androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(color = p.blue)) { append("Sinhala") }
+                            append(" or ")
+                            androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(color = p.purple)) { append("English") }
+                        },
+                        fontSize = titleSize,
+                        lineHeight = (titleSize.value * 1.18f).sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = p.title
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Switch anytime. Type naturally.", fontSize = bodySize, color = p.body)
+                    Spacer(Modifier.height(16.dp))
+                    PillButton("View Profile", textSize = if (compact) 13 else 14, hPad = if (compact) 16 else 22, vPad = 12, onClick = onViewProfile)
                 }
-                Spacer(Modifier.height(12.dp))
-                Text("Type your world", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = p.title)
-                Row {
-                    Text("in ", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = p.title)
-                    Text("Sinhala ", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = p.blue)
-                    Text("or ", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = p.title)
-                    Text("English", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = p.purple)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Switch anytime. Type naturally.", fontSize = 13.sp, color = p.body)
-                Spacer(Modifier.height(16.dp))
-                PillButton("View Profile", textSize = 14, hPad = 22, vPad = 12, onClick = onViewProfile)
-            }
 
-            HeroArt(p)
+                HeroArt(p, artScale)
+            }
         }
     }
 }
