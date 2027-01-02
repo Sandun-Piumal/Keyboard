@@ -14,8 +14,8 @@ android {
         applicationId = "com.sinkeyboard"
         minSdk = 24
         targetSdk = 36
-        versionCode = 261203
-        versionName = "1.0.0"
+        versionCode = 270102
+        versionName = "1.2.0"
     }
 
     signingConfigs {
