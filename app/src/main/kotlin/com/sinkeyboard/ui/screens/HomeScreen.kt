@@ -5,6 +5,7 @@ import android.content.Intent
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.ui.text.withStyle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.draw.shadow
